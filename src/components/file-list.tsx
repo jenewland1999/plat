@@ -175,8 +175,11 @@ export function FileList({
               ref={j === fileHit ? hitRef : undefined}
               className={cn(
                 "group/row grid grid-cols-[auto_auto_1fr_auto] items-center gap-2 rounded-md px-1.5 py-1.5",
-                sel ? "bg-primary/8" : "hover:bg-muted/60",
-                flag && "shadow-[inset_3px_0_0_var(--color-amber-500)]",
+                sel
+                  ? "bg-primary/8"
+                  : flag
+                    ? "bg-amber-500/8 hover:bg-amber-500/12 ring-1 ring-amber-500/20 ring-inset"
+                    : "hover:bg-muted/60",
                 j === fileHit && "ring-primary/60 ring-2",
               )}
             >
