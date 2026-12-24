@@ -124,7 +124,7 @@ function MapRow({ map, onRemoved }: { map: MapListItem; onRemoved: (id: string) 
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove {map.title} from Oakmap?</AlertDialogTitle>
+            <AlertDialogTitle>Remove the {map.title} map?</AlertDialogTitle>
             <AlertDialogDescription>
               The folder and its files stay as they are. Your flags are kept, so if you map this
               folder again, they come back.
@@ -172,9 +172,7 @@ export function ManageMapsDialog({
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Manage maps</DialogTitle>
-          <DialogDescription>
-            Rename a map, give it an icon, or remove it from Oakmap.
-          </DialogDescription>
+          <DialogDescription>Rename a map, give it an icon, or remove it.</DialogDescription>
         </DialogHeader>
         <ul className="-mx-1 max-h-96 space-y-2 overflow-y-auto px-1">
           {maps.map((m) => (
@@ -248,8 +246,8 @@ export function AddMapDialog({
           <DialogHeader>
             <DialogTitle>Map a folder</DialogTitle>
             <DialogDescription>
-              Choose a folder on this Mac, or type its path. Oakmap only reads names, sizes and
-              dates. It scans in the background, so you can keep working.
+              Choose a folder on this Mac, or type its path. Only names, sizes and dates are read.
+              It scans in the background, so you can keep working.
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">

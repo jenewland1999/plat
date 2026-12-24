@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { OakmapLogo } from "@/components/brand";
+import { AppMark } from "@/components/brand";
 import { PathText } from "@/components/path-text";
 import { IconButton } from "@/components/keys";
 import { plural } from "@/lib/format";
@@ -45,7 +45,7 @@ export function ScanLoader({
       className="flex h-full flex-col items-center justify-center gap-5 p-8 text-center"
       role="status"
     >
-      <OakmapLogo growing className="size-20" />
+      <AppMark growing className="size-10" />
       <div className="space-y-1">
         <p className="text-lg font-semibold">Mapping {title}</p>
         <p className="text-muted-foreground text-sm">
@@ -88,7 +88,7 @@ export function ScanCard({
       )}
       aria-live="polite"
     >
-      <OakmapLogo growing={!ready} className="size-9" />
+      <AppMark growing={!ready} className="size-6" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">
           {ready ? `${title} is ready` : `Mapping ${title}`}

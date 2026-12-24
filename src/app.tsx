@@ -26,7 +26,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { OakmapLogo } from "@/components/brand";
+import { AppMark } from "@/components/brand";
 import { MapIcon } from "@/components/map-icon";
 import { MapView } from "@/components/map-view";
 import { AddMapDialog, ManageMapsDialog } from "@/components/manage-maps";
@@ -161,7 +161,7 @@ export default function App() {
 
   useEffect(() => {
     const t = store.maps.find((m) => m.id === onScreen)?.title;
-    document.title = t ? `${t} · Oakmap` : "Oakmap";
+    document.title = t ?? "Folder map";
   }, [onScreen, store.maps]);
 
   // Loaded maps mount hidden while the browser is idle, so even the first switch is instant.
@@ -213,7 +213,7 @@ export default function App() {
               <div className="min-h-0 flex-1">
                 {error ? (
                   <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-                    <OakmapLogo className="size-12 opacity-60" />
+                    <AppMark className="size-12 opacity-60" />
                     <p className="text-destructive font-medium">Couldn't load the map.</p>
                     <p className="text-muted-foreground max-w-lg text-sm">{error}</p>
                     <div className="flex gap-2">
@@ -231,9 +231,9 @@ export default function App() {
                   />
                 ) : store.ready && !store.maps.length ? (
                   <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-                    <OakmapLogo className="size-16" />
+                    <AppMark className="size-16" />
                     <div>
-                      <p className="text-lg font-semibold">Welcome to Oakmap</p>
+                      <p className="text-lg font-semibold">No maps yet</p>
                       <p className="text-muted-foreground text-sm">
                         Map a folder to see everything in it at a glance.
                       </p>
@@ -244,7 +244,7 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="flex h-full items-center justify-center">
-                    <OakmapLogo growing className="size-14" />
+                    <AppMark growing className="size-14" />
                   </div>
                 )}
               </div>
@@ -302,13 +302,6 @@ function Brand() {
   const current = store.maps.find((m) => m.id === active);
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <div className="flex items-center gap-1.5 px-1">
-        <OakmapLogo className="size-5.5" />
-        <span className="text-[15px] font-semibold tracking-tight">Oakmap</span>
-      </div>
-      <span aria-hidden className="text-muted-foreground/50 text-lg font-light">
-        /
-      </span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
