@@ -80,7 +80,10 @@ async function parseFace(
       length: dir.readUInt32BE(r + 12),
     };
   }
-  if (!tables.name) return undefined;
+  // Bitmap faces, such as Apple Color Emoji, can't be loaded by the browser. The Office viewer
+  // then refuses to open the whole document, so leave them out.
+  if (!tables.name || tables.sbix || !(tables.glyf || tables["CFF "] || tables.CFF2))
+    return undefined;
   const { family, typo } = readName(
     await readAt(fh, tables.name.offset, Math.min(tables.name.length, 256 * 1024)),
     0,

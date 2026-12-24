@@ -247,6 +247,22 @@ function QuickLook({
   );
 }
 
+/**
+ * Keeps only fonts the browser can load. The Office viewer refuses to open a document
+ * when one of its fonts fails, so a single bad font would hide the whole preview.
+ */
+async function usableFonts(fonts: OfficeFont[]) {
+  const ok = await Promise.all(
+    fonts.map((f) =>
+      new FontFace("oakmap-font-check", `url("${f.src}")`).load().then(
+        () => true,
+        () => false,
+      ),
+    ),
+  );
+  return fonts.filter((_, n) => ok[n]);
+}
+
 function OfficeLoader({
   url,
   fontsUrl,
@@ -274,6 +290,7 @@ function OfficeLoader({
       .then((d: { fonts: OfficeFont[] }) =>
         d.fonts.map((f) => ({ ...f, src: new URL(f.src, location.href).href })),
       )
+      .then(usableFonts)
       .catch(() => []);
     Promise.all([bytes, fonts])
       .then(([b, f]) => setData({ bytes: b, fonts: f }))
