@@ -1,0 +1,536 @@
+import { useRef } from "react";
+import {
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
+  ClipboardCopyIcon,
+  CopyIcon,
+  EllipsisIcon,
+  FileQuestionIcon,
+  FlagIcon,
+  FolderOpenIcon,
+  GlobeIcon,
+  PencilIcon,
+  Trash2Icon,
+  UploadIcon,
+  XIcon,
+  DownloadIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { IconButton, Keys } from "@/components/keys";
+import { PathText } from "@/components/path-text";
+import { DateText, FlagDetail, FlagHover, SizeText } from "@/components/bits";
+import { FileList } from "@/components/file-list";
+import { webUrl } from "@/lib/api";
+import type { FlagStatus } from "@/lib/flags";
+import { plural, type DateMode, type SizeMode } from "@/lib/format";
+import { folderKey, groupOf, type Model } from "@/lib/model";
+import type { Flags, MapConfig } from "@/lib/types";
+import { cn } from "cn";
+
+export type PanelState = { kind: "folder"; i: number; fileHit?: number } | { kind: "flags" };
+
+interface Common {
+  model: Model;
+  config: MapConfig;
+  flags: Flags;
+  dateMode: DateMode;
+  sizeMode: SizeMode;
+  onClose: () => void;
+  onReveal: (i: number, fileHit?: number) => void;
+  onFlag: (keys: string[], preset?: string) => void;
+  onCopy: (text: string, what: string) => void;
+}
+
+interface Props extends Common {
+  panel: PanelState;
+  selection: Set<string>;
+  flagStatus: FlagStatus;
+  onToggle: (keys: string[], on: boolean) => void;
+  onPreview: (j: number, list: number[]) => void;
+  onOpen: (path: string, reveal?: boolean) => void;
+  onBelow: (i: number, open: boolean) => void;
+  onRemoveFlags: (keys: string[]) => void;
+  onClearFlags: () => void;
+  onImportFlags: (file: File) => void;
+  onExportFlags: () => void;
+  onCopyFlags: () => void;
+}
+
+export const PANEL_WIDTH = 440;
+
+export function DetailsPanel(props: Props) {
+  const { panel, model: m, onClose } = props;
+  const title =
+    panel.kind === "flags" ? `Flags (${Object.keys(props.flags).length})` : m.name[panel.i];
+  return (
+    <aside
+      aria-label={panel.kind === "flags" ? "Flags" : "Folder details"}
+      className="bg-background/95 supports-backdrop-filter:bg-background/85 absolute top-0 right-0 bottom-0 z-20 flex w-full max-w-[440px] flex-col border-l shadow-xl backdrop-blur-md animate-in slide-in-from-right-4 fade-in-0 duration-150"
+    >
+      <header className="flex items-center gap-2 border-b px-4 py-2.5">
+        <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h2>
+        <IconButton label="Close panel" keys="esc" onClick={onClose}>
+          <XIcon />
+        </IconButton>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        {panel.kind === "flags" ? (
+          <FlagsList {...props} />
+        ) : (
+          <FolderDetails key={panel.i} {...props} i={panel.i} fileHit={panel.fileHit} />
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function FolderDetails(props: Props & { i: number; fileHit?: number }) {
+  const {
+    model: m,
+    config,
+    i,
+    flags,
+    selection,
+    sizeMode,
+    dateMode,
+    onFlag,
+    onReveal,
+    onBelow,
+    onOpen,
+    onCopy,
+    onToggle,
+  } = props;
+  const isGroup = !!m.isGroup[i];
+  const path = m.path[i];
+  const fkey = folderKey(m, i);
+  const flag = i > 0 && !isGroup ? flags[fkey] : undefined;
+  const g = groupOf(m, i);
+  const web = i > 0 && !isGroup ? webUrl(config, path, true) : undefined;
+  const area = i > 0 && m.parent[i] === 0 && !isGroup ? config.areas?.[m.name[i]] : undefined;
+  const subs = m.kids[i];
+  const subKeys = subs.filter((c) => !m.isGroup[c]).map((c) => folderKey(m, c));
+  const subPicked = subKeys.filter((k) => selection.has(k)).length;
+  const display =
+    i === 0
+      ? `${config.title} (root)`
+      : isGroup
+        ? `${m.name[i]} (group)`
+        : `${config.title}/${path}`;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PathText path={display} className="text-muted-foreground font-mono text-xs" />
+      {i > 0 && !isGroup && (
+        <div className="flex items-center gap-1">
+          <FlagHover flag={flag} hint="">
+            <Button
+              variant={flag ? "secondary" : "outline"}
+              size="sm"
+              onClick={() => onFlag([fkey])}
+              className={flag ? "text-amber-700 dark:text-amber-300" : ""}
+            >
+              <FlagIcon className={flag ? "fill-current" : ""} />
+              {flag ? "Edit flag" : "Flag folder"}
+              <Keys keys="f" />
+            </Button>
+          </FlagHover>
+          <IconButton
+            label="Note missing files"
+            keys="m"
+            variant="outline"
+            onClick={() => onFlag([fkey], "Files missing")}
+          >
+            <FileQuestionIcon />
+          </IconButton>
+          <span className="flex-1" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton label="Open and copy">
+                <EllipsisIcon />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => onOpen(path)}>
+                <FolderOpenIcon /> Open in Finder
+              </DropdownMenuItem>
+              {web && (
+                <DropdownMenuItem asChild>
+                  <a href={web} target="_blank" rel="noopener">
+                    <GlobeIcon /> Open in OneDrive
+                  </a>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => onCopy(`${config.root}/${path}`, "Path")}>
+                <CopyIcon /> Copy path
+              </DropdownMenuItem>
+              {web && (
+                <DropdownMenuItem onSelect={() => onCopy(web, "Link")}>
+                  <CopyIcon /> Copy OneDrive link
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {subs.length > 0 && <BelowMenu i={i} onBelow={onBelow} />}
+        </div>
+      )}
+      {(i === 0 || isGroup) && subs.length > 0 && (
+        <div className="flex justify-end">
+          <BelowMenu i={i} onBelow={onBelow} />
+        </div>
+      )}
+      {flag && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/8 p-3">
+          <strong className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <FlagIcon className="size-3.5 fill-current" /> Flagged
+          </strong>
+          <FlagDetail flag={flag} />
+        </div>
+      )}
+      {m.desc[i] && (
+        <p
+          className={cn(
+            "rounded-lg border p-3 text-sm leading-relaxed",
+            m.faded[i] || isGroup ? "border-dashed bg-muted/40" : "bg-muted/30",
+          )}
+        >
+          {m.desc[i]}
+        </p>
+      )}
+      {area?.question && (
+        <p className="text-sm">
+          <strong>Ask:</strong> <em>{area.question}</em>
+        </p>
+      )}
+      {g > 0 && g !== i && !m.desc[i] && (
+        <p className="text-muted-foreground text-sm">Part of “{m.name[g]}”.</p>
+      )}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">Files here</dt>
+        <dd className="tabular-nums">{m.fileIdx[i].length.toLocaleString("en-GB")}</dd>
+        <dt className="text-muted-foreground">Files in total</dt>
+        <dd className="tabular-nums">{m.totFiles[i].toLocaleString("en-GB")}</dd>
+        <dt className="text-muted-foreground">Subfolders</dt>
+        <dd className="tabular-nums">
+          {subs.length}
+          {m.totFolders[i] > subs.length &&
+            ` (${m.totFolders[i].toLocaleString("en-GB")} in total)`}
+        </dd>
+        <dt className="text-muted-foreground">Total size</dt>
+        <dd>
+          <SizeText bytes={m.totSize[i]} mode={sizeMode} />
+        </dd>
+        {m.mtime[i] > 0 && !isGroup && (
+          <>
+            <dt className="text-muted-foreground">Modified</dt>
+            <dd>
+              <DateText ms={m.mtime[i]} mode={dateMode} />
+            </dd>
+          </>
+        )}
+      </dl>
+      {subs.length > 0 && (
+        <section aria-labelledby="subs-heading" className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <h3 id="subs-heading" className="text-sm font-semibold">
+              Subfolders <span className="text-muted-foreground font-normal">({subs.length})</span>
+            </h3>
+            {subKeys.length > 0 && (
+              <label className="text-muted-foreground ml-auto flex items-center gap-1.5 text-xs">
+                <Checkbox
+                  checked={
+                    subPicked && subPicked === subKeys.length
+                      ? true
+                      : subPicked
+                        ? "indeterminate"
+                        : false
+                  }
+                  onCheckedChange={(c) => onToggle(subKeys, c === true)}
+                  aria-label="Select all subfolders"
+                />
+                Select all
+              </label>
+            )}
+          </div>
+          <ul className="flex flex-col">
+            {subs.map((c) => {
+              const k = folderKey(m, c);
+              const f = m.isGroup[c] ? undefined : flags[k];
+              return (
+                <li
+                  key={c}
+                  className={cn(
+                    "grid grid-cols-[auto_1fr_auto] items-start gap-2 rounded-md px-1.5 py-1.5",
+                    selection.has(k) ? "bg-primary/8" : "hover:bg-muted/60",
+                  )}
+                >
+                  {m.isGroup[c] ? (
+                    <span className="w-4" />
+                  ) : (
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={selection.has(k)}
+                      onCheckedChange={(on) => onToggle([k], on === true)}
+                      aria-label={`Select ${m.name[c]}`}
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => onReveal(c)}
+                      className="block max-w-full truncate text-left text-sm font-medium hover:underline focus-visible:underline focus-visible:outline-none"
+                    >
+                      {m.name[c]}
+                    </button>
+                    <div className="text-muted-foreground text-xs">
+                      {plural(m.totFiles[c], "file")} ·{" "}
+                      <SizeText bytes={m.totSize[c]} mode={sizeMode} />
+                    </div>
+                    {m.desc[c] && (
+                      <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
+                        {m.desc[c]}
+                      </p>
+                    )}
+                  </div>
+                  {f && (
+                    <FlagHover flag={f}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Edit flag on ${m.name[c]}`}
+                        onClick={() => onFlag([k])}
+                        className="text-amber-600 dark:text-amber-400"
+                      >
+                        <FlagIcon className="fill-current" />
+                      </Button>
+                    </FlagHover>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      <FileList
+        key={i}
+        model={m}
+        config={config}
+        folder={i}
+        fileHit={props.fileHit}
+        flags={flags}
+        selection={selection}
+        dateMode={dateMode}
+        sizeMode={sizeMode}
+        onToggle={onToggle}
+        onPreview={props.onPreview}
+        onFlag={(k) => onFlag([k])}
+        onOpen={onOpen}
+        onCopy={onCopy}
+      />
+      {!subs.length && !m.fileIdx[i].length && (
+        <p className="text-muted-foreground text-sm">This folder is empty.</p>
+      )}
+    </div>
+  );
+}
+
+function BelowMenu({ i, onBelow }: { i: number; onBelow: (i: number, open: boolean) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label="Expand or collapse below">
+          <ChevronsUpDownIcon />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => onBelow(i, true)}>
+          <ChevronsUpDownIcon /> Expand everything below
+          <DropdownMenuShortcut>
+            <Keys keys="e" />
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onBelow(i, false)}>
+          <ChevronsDownUpIcon /> Collapse everything below
+          <DropdownMenuShortcut>
+            <Keys keys="c" />
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <p className="text-muted-foreground px-2 py-1 text-xs">
+          Tip: ⌥-click a folder on the map to do the same.
+        </p>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const STATUS: Record<FlagStatus, string> = {
+  loading: "Loading flags…",
+  saved: "Saved",
+  saving: "Saving…",
+  error: "Not saved. Check the server is running.",
+};
+
+function FlagsList(props: Props) {
+  const {
+    model: m,
+    config,
+    flags,
+    flagStatus,
+    onReveal,
+    onFlag,
+    onRemoveFlags,
+    onClearFlags,
+    onImportFlags,
+    onExportFlags,
+    onCopyFlags,
+  } = props;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const keys = Object.keys(flags).sort((a, b) =>
+    a.slice(2).toLowerCase().localeCompare(b.slice(2).toLowerCase()),
+  );
+
+  const go = (k: string) => {
+    if (k.startsWith("d:")) {
+      const i = m.pathIdx.get(k.slice(2));
+      if (i !== undefined) onReveal(i);
+    } else {
+      const j = m.fileByKey.get(k);
+      if (j !== undefined) onReveal(m.fFolder[j], j);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-muted-foreground text-sm">
+        Flags save automatically to this Mac. Copy them and paste them into the chat so the changes
+        can be made.
+      </p>
+      <div className="flex items-center gap-1.5">
+        <Button size="sm" disabled={!keys.length} onClick={onCopyFlags}>
+          <ClipboardCopyIcon /> Copy all
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton label="More flag actions" variant="outline">
+              <EllipsisIcon />
+            </IconButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem onSelect={() => fileInput.current?.click()}>
+              <UploadIcon /> Import from JSON…
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!keys.length} onSelect={onExportFlags}>
+              <DownloadIcon /> Export as JSON
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <IconButton label="Clear all flags" variant="outline" disabled={!keys.length}>
+              <Trash2Icon />
+            </IconButton>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Remove all {keys.length} flags?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This can't be undone. Export them first if you might need them.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={onClearFlags}>
+                Remove all
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <span
+          className={cn(
+            "ml-auto text-xs",
+            flagStatus === "error" ? "text-destructive" : "text-muted-foreground",
+          )}
+          role="status"
+          aria-live="polite"
+        >
+          {STATUS[flagStatus]}
+        </span>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) onImportFlags(f);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {!keys.length && (
+        <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+          No flags yet. Open a folder and use the flag button next to a file, or flag the folder
+          itself.
+        </p>
+      )}
+      <ul className="flex flex-col gap-2">
+        {keys.map((k) => {
+          const f = flags[k];
+          const p = k.slice(2);
+          const name = p.slice(p.lastIndexOf("/") + 1) || config.title;
+          const exists = k.startsWith("d:") ? m.pathIdx.has(p) : m.fileByKey.has(k);
+          return (
+            <li key={k} className="flex flex-col gap-1.5 rounded-lg border p-3">
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
+                  {k.startsWith("d:") ? "Folder" : "File"}
+                </span>
+                <button
+                  type="button"
+                  disabled={!exists}
+                  onClick={() => go(k)}
+                  className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline focus-visible:underline focus-visible:outline-none disabled:no-underline"
+                >
+                  {name}
+                </button>
+                {!exists && <span className="text-muted-foreground text-xs">Not in this map</span>}
+                <IconButton label="Edit flag" side="left" onClick={() => onFlag([k])}>
+                  <PencilIcon />
+                </IconButton>
+                <IconButton label="Remove flag" side="left" onClick={() => onRemoveFlags([k])}>
+                  <XIcon />
+                </IconButton>
+              </div>
+              <PathText
+                path={`${config.title}/${p}`}
+                className="text-muted-foreground font-mono text-xs"
+              />
+              <FlagDetail flag={f} />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
