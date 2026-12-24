@@ -288,7 +288,20 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
     switch (action) {
       case "":
         if (req.method === "PATCH") {
-          const b = (await body(req)) as { title?: unknown; icon?: unknown };
+          const b = (await body(req)) as { title?: unknown; icon?: unknown; description?: unknown };
+          const d = b.description as { path?: unknown; text?: unknown } | undefined;
+          let description: { path: string; text: string } | undefined;
+          if (d !== undefined) {
+            if (
+              typeof d?.path !== "string" ||
+              typeof d.text !== "string" ||
+              !d.path ||
+              d.path.startsWith("/") ||
+              d.path.split("/").some((s) => s === "" || s === "." || s === "..")
+            )
+              throw new HttpError(400, "That description isn't valid.");
+            description = { path: d.path, text: d.text.trim().slice(0, 2000) };
+          }
           const title = typeof b.title === "string" ? b.title.trim().slice(0, 80) : undefined;
           if (title === "") throw new HttpError(400, "The name can't be empty.");
           const icon =
@@ -297,7 +310,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
             throw new HttpError(400, "That icon isn't supported.");
           if (icon !== undefined && config.icon?.kind === "image")
             await rm(path.join(ICONS_DIR, config.icon.file), { force: true });
-          await updateMap(config.id, { title, icon });
+          await updateMap(config.id, { title, icon, description });
           return send(res, 200, await getMap(config.id));
         }
         if (req.method === "DELETE") {

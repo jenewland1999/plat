@@ -176,12 +176,26 @@ async function readRaw(id: string): Promise<Record<string, unknown>> {
   >;
 }
 
-/** Changes a map's name or icon, keeping the rest of its settings file as it is. */
-export async function updateMap(id: string, patch: { title?: string; icon?: MapIcon | null }) {
+/**
+ * Changes a map's name, icon or a folder's description, keeping the rest of its settings file as it is.
+ * Descriptions are keyed by the folder's path from the map's root. Empty text removes one.
+ */
+export async function updateMap(
+  id: string,
+  patch: { title?: string; icon?: MapIcon | null; description?: { path: string; text: string } },
+) {
   const raw = await readRaw(id);
   if (patch.title !== undefined) raw.title = patch.title;
   if (patch.icon === null) delete raw.icon;
   else if (patch.icon) raw.icon = patch.icon;
+  if (patch.description) {
+    const all = { ...(raw.descriptions as Record<string, string> | undefined) };
+    if (patch.description.text) all[patch.description.path] = patch.description.text;
+    else delete all[patch.description.path];
+    raw.descriptions = Object.fromEntries(
+      Object.entries(all).sort(([a], [b]) => a.localeCompare(b)),
+    );
+  }
   await writeJsonAtomic(path.join(MAPS_DIR, `${id}.json`), raw);
 }
 

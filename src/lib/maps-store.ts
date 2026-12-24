@@ -158,7 +158,15 @@ export function dismissFinished(id: string) {
 export function updateConfig(config: MapConfig) {
   const have = state.loaded[config.id];
   if (have)
-    put(config.id, { ...have, config: { ...have.config, title: config.title, icon: config.icon } });
+    put(config.id, {
+      ...have,
+      config: {
+        ...have.config,
+        title: config.title,
+        icon: config.icon,
+        descriptions: config.descriptions,
+      },
+    });
   set({
     maps: state.maps.map((m) =>
       m.id === config.id ? { ...m, title: config.title, icon: config.icon } : m,

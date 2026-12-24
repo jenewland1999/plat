@@ -48,10 +48,10 @@ import type { MapConfig, ScanResult } from "@/lib/types";
 import { fromKeys, loadView, openKeys, saveView } from "@/lib/view-state";
 import { applyPending, rescan as rescanMap } from "@/lib/maps-store";
 
+/** A map opens fully folded: only the top folder shows its contents. */
 function defaultExpanded(m: Model) {
   const e = new Uint8Array(m.N);
   e[0] = 1;
-  for (const c of m.kids[0]) if (!m.isGroup[c]) e[c] = 1;
   return e;
 }
 
@@ -117,6 +117,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
   const [flagReq, setFlagReq] = useState<FlagRequest | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [help, setHelp] = useState(false);
+  const [describeSeq, setDescribeSeq] = useState(0);
   const [scanning, setScanning] = useState(false);
   const canvas = useRef<MapCanvasHandle>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -296,6 +297,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
       if (selection.size) return run(() => openFlag([...selection]));
       if (folder > 0) return run(() => openFlag([folderKey(m, folder)]));
     }
+    if (lower === "n" && folder > 0) return run(() => setDescribeSeq((s) => s + 1));
     if (lower === "m" && folder > 0)
       return run(() => openFlag([folderKey(m, folder)], "Files missing"));
     if (panel?.kind === "folder" && m.kids[panel.i].length) {
@@ -541,6 +543,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
             onPreview={(j, list) => setPreview({ list, pos: Math.max(0, list.indexOf(j)) })}
             onOpen={openFiles}
             onBelow={below}
+            describeSeq={describeSeq}
             onRemoveFlags={(keys) => updateFlags((d) => keys.forEach((k) => delete d[k]))}
             onClearFlags={() => replaceFlags({})}
             onCopyFlags={() =>

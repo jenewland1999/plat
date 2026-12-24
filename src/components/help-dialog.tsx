@@ -27,6 +27,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
     items: [
       ["f", "Flag the folder, or the selected items"],
       ["m", "Note missing files"],
+      ["n", "Add or edit the folder's description"],
       ["e", "Expand everything below"],
       ["c", "Collapse everything below"],
       ["esc", "Close the panel, then clear the selection"],

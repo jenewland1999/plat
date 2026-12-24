@@ -40,6 +40,7 @@ import { IconButton, Keys } from "@/components/keys";
 import { PathText } from "@/components/path-text";
 import { DateText, FlagDetail, FlagHover, SectionHeading, SizeText } from "@/components/bits";
 import { FileList } from "@/components/file-list";
+import { FolderDescription } from "@/components/folder-description";
 import { webUrl } from "@/lib/api";
 import type { FlagStatus } from "@/lib/flags";
 import { plural, type DateMode, type SizeMode } from "@/lib/format";
@@ -75,6 +76,8 @@ interface Props extends Common {
   onImportFlags: (file: File) => void;
   onExportFlags: () => void;
   onCopyFlags: () => void;
+  /** Bumped by the keyboard shortcut to edit the open folder's description. */
+  describeSeq: number;
 }
 
 export const PANEL_WIDTH = 440;
@@ -213,16 +216,13 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
           <FlagDetail flag={flag} />
         </div>
       )}
-      {m.desc[i] && (
-        <p
-          className={cn(
-            "rounded-lg border p-3 text-sm leading-relaxed",
-            m.faded[i] || isGroup ? "border-dashed bg-muted/40" : "bg-muted/30",
-          )}
-        >
-          {m.desc[i]}
-        </p>
-      )}
+      <FolderDescription
+        mapId={config.id}
+        path={i > 0 && !isGroup ? path : ""}
+        text={m.desc[i]}
+        muted={!!m.faded[i] || isGroup}
+        editSeq={props.describeSeq}
+      />
       {area?.question && (
         <p className="text-sm">
           <strong>Ask:</strong> <em>{area.question}</em>

@@ -19,7 +19,14 @@ const base = (id: string) => `/api/maps/${encodeURIComponent(id)}`;
 export const api = {
   maps: () =>
     fetch("/api/maps").then((r) => json<{ maps: MapListItem[]; current: string | null }>(r)),
-  updateMap: (id: string, patch: { title?: string; icon?: MapIcon | null }) =>
+  updateMap: (
+    id: string,
+    patch: {
+      title?: string;
+      icon?: MapIcon | null;
+      description?: { path: string; text: string };
+    },
+  ) =>
     fetch(base(id), {
       method: "PATCH",
       headers: { "content-type": "application/json" },
