@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   ChevronsDownUpIcon,
@@ -45,6 +45,8 @@ import { isTyping, overlayOpen } from "@/lib/hotkeys";
 import { ancestors, buildModel, folderKey, type Model } from "@/lib/model";
 import { cycleTheme, setSettings, useSettings, type Theme } from "@/lib/settings";
 import type { MapConfig, ScanResult } from "@/lib/types";
+import { fromKeys, loadView, openKeys, saveView } from "@/lib/view-state";
+import { applyPending, rescan as rescanMap } from "@/lib/maps-store";
 
 function defaultExpanded(m: Model) {
   const e = new Uint8Array(m.N);
@@ -81,15 +83,32 @@ async function copyText(text: string) {
 interface Props {
   config: MapConfig;
   scan: ScanResult;
-  switcher: ReactNode;
-  onRescan: () => Promise<void>;
+  /** The app name and map switcher, shown at the start of the toolbar. */
+  brand: ReactNode;
+  /**
+   * Only the map on screen answers keyboard shortcuts. Others stay mounted and hidden, so
+   * switching back is instant. A function, so switching doesn't re-render every map.
+   */
+  isActive: () => boolean;
+  /** True when a newer scan found changes that aren't shown yet. */
+  hasUpdate: boolean;
 }
 
-export function MapView({ config, scan, switcher, onRescan }: Props) {
+export const MapView = memo(function MapView({ config, scan, brand, isActive, hasUpdate }: Props) {
   const settings = useSettings();
   const m = useMemo(() => buildModel(config, scan), [config, scan]);
-  const expanded = useRef<Uint8Array>(defaultExpanded(m));
-  if (expanded.current.length !== m.N) expanded.current = defaultExpanded(m);
+  // Open folders are remembered by path, so they survive rescans and reloads.
+  const [saved] = useState(() => loadView(config.id));
+  const expanded = useRef<Uint8Array>(null!);
+  const builtFor = useRef<Model | null>(null);
+  if (builtFor.current !== m) {
+    expanded.current = builtFor.current
+      ? fromKeys(m, openKeys(builtFor.current, expanded.current))
+      : saved
+        ? fromKeys(m, saved.open)
+        : defaultExpanded(m);
+    builtFor.current = m;
+  }
   const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState(-1);
   const [panel, setPanel] = useState<PanelState | null>(null);
@@ -109,6 +128,9 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
   } = useFlags(config.id);
 
   const bump = () => setVersion((v) => v + 1);
+  useEffect(() => {
+    saveView(config.id, { open: openKeys(m, expanded.current) });
+  }, [version, m, config.id]);
   const centre = (i: number, children: boolean) =>
     setFocus((f) => ({ i, children, seq: (f?.seq ?? 0) + 1 }));
 
@@ -210,7 +232,7 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
   const rescan = async () => {
     setScanning(true);
     try {
-      await onRescan();
+      await rescanMap(config.id);
       toast.success("Scan finished");
     } catch (e) {
       toast.error(`Scan failed. ${(e as Error).message}`);
@@ -225,7 +247,7 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
   // Global shortcuts. Dialogs and menus handle their own keys.
   const handler = useRef<(e: KeyboardEvent) => void>(() => {});
   handler.current = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || overlayOpen()) return;
+    if (!isActive() || e.defaultPrevented || overlayOpen()) return;
     const typing = isTyping(e.target);
     if (e.key === "Escape") {
       if (typing) return;
@@ -295,7 +317,7 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
   return (
     <div className="bg-background text-foreground flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        {switcher}
+        {brand}
         <div className="flex flex-1 justify-center px-2">
           <Search
             model={m}
@@ -322,6 +344,9 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
+                This map
+              </DropdownMenuLabel>
               <DropdownMenuItem onSelect={expandAll}>
                 <ChevronsUpDownIcon /> Expand all
                 <DropdownMenuShortcut>
@@ -334,6 +359,16 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
                   <Keys keys="shift+c" />
                 </DropdownMenuShortcut>
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void rescan()} disabled={scanning}>
+                <RefreshCwIcon className={scanning ? "animate-spin" : ""} /> Scan again
+                <DropdownMenuShortcut>
+                  <Keys keys="shift+r" />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
+                All maps
+              </DropdownMenuLabel>
               <DropdownMenuCheckboxItem
                 checked={settings.legendOpen}
                 onCheckedChange={(c) => setSettings({ legendOpen: c === true })}
@@ -367,13 +402,6 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
                 <DropdownMenuRadioItem value="short">Short, such as “2.4 MB”</DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="exact">Exact bytes</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => void rescan()} disabled={scanning}>
-                <RefreshCwIcon className={scanning ? "animate-spin" : ""} /> Scan again
-                <DropdownMenuShortcut>
-                  <Keys keys="shift+r" />
-                </DropdownMenuShortcut>
-              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <IconButton
@@ -444,6 +472,8 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
           insetRight={insetRight}
           onActivate={activate}
           focus={focus}
+          initialView={saved?.view}
+          onViewChange={(view) => saveView(config.id, { view })}
         />
         <Legend
           model={m}
@@ -459,6 +489,16 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
             {online > 0 && ` (${online.toLocaleString("en-GB")} online only)`} · scanned{" "}
             <DateText ms={scan.scannedAt} mode="relative" />
           </span>
+          {hasUpdate && (
+            <Button
+              size="xs"
+              variant="secondary"
+              className="pointer-events-auto ml-1"
+              onClick={() => applyPending(config.id)}
+            >
+              <RefreshCwIcon /> Folder changed. Update map
+            </Button>
+          )}
         </footer>
         {selection.size > 0 && (
           <div
@@ -565,4 +605,4 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
       <HelpDialog open={help} onOpenChange={setHelp} />
     </div>
   );
-}
+});

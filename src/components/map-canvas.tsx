@@ -37,9 +37,13 @@ interface Props {
   onActivate: (i: number, deep: boolean) => void;
   /** Bump `seq` to smoothly centre a node (and its children) after the next layout. */
   focus: { i: number; seq: number; children: boolean } | null;
+  /** Where the view starts. Without it, the first paint fits the map. */
+  initialView?: View;
+  /** Called shortly after the view stops moving. */
+  onViewChange?: (v: View) => void;
 }
 
-interface View {
+export interface View {
   x: number;
   y: number;
   k: number;
@@ -81,6 +85,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     insetRight,
     onActivate,
     focus,
+    initialView,
+    onViewChange,
   } = props;
   const svgRef = useRef<SVGSVGElement>(null);
   const worldRef = useRef<SVGGElement>(null);
@@ -125,9 +131,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     // `version` changes whenever `expanded` is mutated in place.
   }, [m, version, expanded]);
 
+  const onViewRef = useRef(onViewChange);
+  onViewRef.current = onViewChange;
+  const viewTimer = useRef<number | undefined>(undefined);
   const apply = useCallback(() => {
     const v = view.current;
     worldRef.current?.setAttribute("transform", `translate(${v.x},${v.y}) scale(${v.k})`);
+    window.clearTimeout(viewTimer.current);
+    viewTimer.current = window.setTimeout(() => onViewRef.current?.(view.current), 300);
   }, []);
 
   const animateTo = useCallback(
@@ -240,13 +251,21 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     // Only react to new focus requests.
   }, [focusSeq]); // oxlint-disable-line react-hooks/exhaustive-deps
 
-  // First paint: fit, but never smaller than readable.
+  // First paint: fit, but never smaller than readable. A map mounted while hidden has no size
+  // yet, so it waits until it is shown.
   const first = useRef(true);
-  useEffect(() => {
+  const firstPaint = useRef(() => {});
+  firstPaint.current = () => {
     if (!first.current) return;
-    first.current = false;
-    const { X, Y, visible } = layout;
     const { r, left } = area();
+    if (!r.width || !r.height) return;
+    first.current = false;
+    if (initialView) {
+      view.current = initialView;
+      apply();
+      return;
+    }
+    const { X, Y, visible } = layout;
     let minY = Infinity;
     let maxY = -Infinity;
     for (const i of visible) {
@@ -256,7 +275,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     const k = Math.max(0.6, Math.min(1, r.height / (maxY - minY + 120)));
     view.current = { k, x: left + 40 - X[0] * k, y: r.height / 2 - ((minY + maxY) / 2) * k };
     apply();
-  }, [layout, area, apply]);
+  };
+  useEffect(() => {
+    firstPaint.current();
+    if (!first.current) return;
+    const ro = new ResizeObserver(() => {
+      firstPaint.current();
+      if (!first.current) ro.disconnect();
+    });
+    ro.observe(svgRef.current!);
+    return () => ro.disconnect();
+  }, []);
 
   // Pan and zoom with pointer and wheel.
   useEffect(() => {

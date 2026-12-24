@@ -392,3 +392,112 @@
 .mermaid-fit svg {
   width: 100%;
 }
+
+/* Oakmap logo while loading: the veins grow out from the midrib and the leaf sways. */
+.oak-growing {
+  transform-origin: 50% 92%;
+  animation: oak-sway 2.8s ease-in-out infinite;
+}
+.oak-growing .oak-rib,
+.oak-growing .oak-vein {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: oak-rib 2.8s cubic-bezier(0.3, 0, 0.2, 1) infinite;
+}
+.oak-growing .oak-vein {
+  animation-name: oak-vein;
+  animation-delay: calc(var(--n) * 70ms);
+}
+.oak-growing .oak-node {
+  transform: scale(0);
+  animation: oak-node 2.8s cubic-bezier(0.3, 0, 0.2, 1) infinite;
+  animation-delay: calc(var(--n) * 70ms);
+}
+@keyframes oak-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes oak-rib {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  22%,
+  86% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes oak-vein {
+  0%,
+  18% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  40%,
+  86% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes oak-node {
+  0%,
+  36% {
+    transform: scale(0);
+    opacity: 1;
+  }
+  46% {
+    transform: scale(1.5);
+  }
+  54%,
+  86% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+/* A soft light that sweeps along the loading bar. */
+.scan-bar {
+  background: linear-gradient(90deg, transparent, var(--color-green-500), transparent);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: scan-bar 1.4s ease-in-out infinite;
+}
+@keyframes scan-bar {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oak-growing,
+  .oak-growing *,
+  .scan-bar {
+    animation: none !important;
+  }
+  .oak-growing .oak-rib,
+  .oak-growing .oak-vein {
+    stroke-dashoffset: 0;
+  }
+  .oak-growing .oak-node {
+    transform: none;
+  }
+}
