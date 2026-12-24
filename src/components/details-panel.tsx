@@ -43,7 +43,7 @@ import { FileList } from "@/components/file-list";
 import { webUrl } from "@/lib/api";
 import type { FlagStatus } from "@/lib/flags";
 import { plural, type DateMode, type SizeMode } from "@/lib/format";
-import { folderKey, groupOf, type Model } from "@/lib/model";
+import { ancestors, folderKey, groupOf, type Model } from "@/lib/model";
 import type { Flags, MapConfig } from "@/lib/types";
 import { cn } from "cn";
 
@@ -139,7 +139,11 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <PathText path={display} className="text-muted-foreground font-mono text-xs" />
+      {i === 0 || isGroup ? (
+        <p className="text-muted-foreground font-mono text-xs">{display}</p>
+      ) : (
+        <Breadcrumb model={m} i={i} title={config.title} onReveal={onReveal} />
+      )}
       {i > 0 && !isGroup && (
         <div className="flex items-center gap-1">
           <FlagHover flag={flag} hint="">
@@ -351,6 +355,60 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
         <p className="text-muted-foreground text-sm">This folder is empty.</p>
       )}
     </div>
+  );
+}
+
+/** The folder's full path. Every parent is a link, and long paths wrap instead of being cut off. */
+function Breadcrumb({
+  model: m,
+  i,
+  title,
+  onReveal,
+}: {
+  model: Model;
+  i: number;
+  title: string;
+  onReveal: (i: number) => void;
+}) {
+  const chain = [
+    ...ancestors(m, i)
+      .filter((a) => a > 0 && !m.isGroup[a])
+      .reverse(),
+    i,
+  ];
+  return (
+    <nav
+      aria-label="Folder path"
+      className="text-muted-foreground font-mono text-xs leading-5 break-words"
+    >
+      <button
+        type="button"
+        onClick={() => onReveal(0)}
+        className="hover:text-foreground hover:underline"
+      >
+        {title}
+      </button>
+      {chain.map((c) => (
+        <span key={c}>
+          <span aria-hidden className="px-0.5 opacity-60">
+            /
+          </span>
+          {c === i ? (
+            <span aria-current="page" className="text-foreground">
+              {m.name[c]}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onReveal(c)}
+              className="hover:text-foreground text-left hover:underline"
+            >
+              {m.name[c]}
+            </button>
+          )}
+        </span>
+      ))}
+    </nav>
   );
 }
 

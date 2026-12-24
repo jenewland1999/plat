@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { SearchIcon } from "lucide-react";
 import { Kbd } from "@/components/ui/kbd";
+import { FileIcon } from "@/components/file-icon";
 import { PathText } from "@/components/path-text";
 import { formatSize, plural, type SizeMode } from "@/lib/format";
 import type { Model } from "@/lib/model";
@@ -148,7 +149,7 @@ export function Search({ model: m, title, sizeMode, inputRef, onPick }: Props) {
           {results.folders.map((i) => (
             <Row
               key={`d${i}`}
-              kind="Folder"
+              icon={<FileIcon name={m.name[i]} folder />}
               onClick={() => pick(i)}
               name={<Highlight text={m.name[i]} q={q} />}
               path={`${title}/${m.path[i]}`}
@@ -157,7 +158,7 @@ export function Search({ model: m, title, sizeMode, inputRef, onPick }: Props) {
           {results.files.map((j) => (
             <Row
               key={`f${j}`}
-              kind="File"
+              icon={<FileIcon name={m.fName[j]} />}
               onClick={() => pick(m.fFolder[j], j)}
               name={<Highlight text={m.fName[j]} q={q} />}
               extra={formatSize(m.fSize[j], sizeMode)}
@@ -171,13 +172,13 @@ export function Search({ model: m, title, sizeMode, inputRef, onPick }: Props) {
 }
 
 function Row({
-  kind,
+  icon,
   name,
   path,
   extra,
   onClick,
 }: {
-  kind: string;
+  icon: React.ReactNode;
   name: React.ReactNode;
   path: string;
   extra?: string;
@@ -190,17 +191,14 @@ function Row({
       aria-selected={false}
       onClick={onClick}
       className={cn(
-        "hover:bg-accent focus-visible:bg-accent grid w-full grid-cols-[3.25rem_1fr] items-baseline gap-x-2 rounded-md px-2 py-1.5 text-left text-sm outline-none",
+        "hover:bg-accent focus-visible:bg-accent grid w-full grid-cols-[auto_1fr] items-center gap-x-3 rounded-md px-2 py-1.5 text-left text-sm outline-none",
       )}
     >
-      <span className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
-        {kind}
-      </span>
+      <span className="row-span-2">{icon}</span>
       <span className="min-w-0 truncate">
         {name}
         {extra && <span className="text-muted-foreground ml-1.5 text-xs">{extra}</span>}
       </span>
-      <span />
       <PathText path={path} className="text-muted-foreground font-mono text-xs" />
     </button>
   );

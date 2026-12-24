@@ -25,7 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { IconButton } from "@/components/keys";
 import { DateText, FlagHover, SizeText } from "@/components/bits";
-import { TypeBadge } from "@/components/preview/viewers";
+import { FileIcon } from "@/components/file-icon";
 import { webUrl } from "@/lib/api";
 import type { DateMode, SizeMode } from "@/lib/format";
 import { extOf, fileKey, filePath, type Model } from "@/lib/model";
@@ -185,7 +185,7 @@ export function FileList({
                 onClick={(e) => (e.preventDefault(), click(key, e.shiftKey))}
                 aria-label={`Select ${m.fName[j]}`}
               />
-              <TypeBadge name={m.fName[j]} />
+              <FileIcon name={m.fName[j]} />
               <div className="min-w-0">
                 <button
                   type="button"
