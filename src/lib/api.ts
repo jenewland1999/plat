@@ -1,4 +1,12 @@
-import type { Flags, MapConfig, MapInfo, ScanResult, ZipEntry } from "./types";
+import type {
+  Flags,
+  MapConfig,
+  MapIcon,
+  MapListItem,
+  ScanResult,
+  ScanStatus,
+  ZipEntry,
+} from "./types";
 
 async function json<T>(r: Response): Promise<T> {
   const data = await r.json().catch(() => ({}));
@@ -9,7 +17,30 @@ async function json<T>(r: Response): Promise<T> {
 const base = (id: string) => `/api/maps/${encodeURIComponent(id)}`;
 
 export const api = {
-  maps: () => fetch("/api/maps").then((r) => json<{ maps: MapInfo[]; current: string | null }>(r)),
+  maps: () =>
+    fetch("/api/maps").then((r) => json<{ maps: MapListItem[]; current: string | null }>(r)),
+  updateMap: (id: string, patch: { title?: string; icon?: MapIcon | null }) =>
+    fetch(base(id), {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }).then((r) => json<MapConfig>(r)),
+  removeMap: (id: string) =>
+    fetch(base(id), { method: "DELETE" }).then((r) => json<{ ok: true }>(r)),
+  uploadIcon: (id: string, file: File) =>
+    fetch(`${base(id)}/icon`, {
+      method: "POST",
+      headers: { "content-type": file.type },
+      body: file,
+    }).then((r) => json<MapConfig>(r)),
+  pickFolder: () =>
+    fetch("/api/pick-folder", { method: "POST" }).then((r) => json<{ path: string | null }>(r)),
+  cachedScan: (id: string) =>
+    fetch(`${base(id)}/scan?cached=1`).then((r) => json<ScanResult | null>(r)),
+  startScan: (id: string) =>
+    fetch(`${base(id)}/scan`, { method: "POST" }).then((r) => json<ScanStatus | null>(r)),
+  scanStatus: (id: string) =>
+    fetch(`${base(id)}/scan-status`).then((r) => json<ScanStatus | null>(r)),
   addMap: (path: string) =>
     fetch("/api/maps", {
       method: "POST",
@@ -45,6 +76,7 @@ export const api = {
 };
 
 export const urls = {
+  icon: (id: string, v: number) => `${base(id)}/icon?v=${v}`,
   file: (id: string, path: string) => `${base(id)}/file?path=${encodeURIComponent(path)}`,
   text: (id: string, path: string) => `${base(id)}/text?path=${encodeURIComponent(path)}`,
   video: (id: string, path: string, mode?: "transcode", start?: number) =>

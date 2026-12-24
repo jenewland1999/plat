@@ -1,7 +1,30 @@
+export type IconNode = [tag: string, attrs: Record<string, string>][];
+
+export type MapIcon =
+  | { kind: "emoji"; value: string }
+  | { kind: "lucide"; name: string; node: IconNode }
+  | { kind: "image"; file: string; v: number };
+
 export interface MapInfo {
   id: string;
   title: string;
   root: string;
+  icon?: MapIcon;
+}
+
+export interface MapListItem extends MapInfo {
+  scanning: boolean;
+  scannedAt: number | null;
+}
+
+export interface ScanStatus {
+  running: boolean;
+  folders: number;
+  files: number;
+  current: string;
+  startedAt: number;
+  error?: string;
+  scannedAt?: number;
 }
 
 export interface AreaConfig {
