@@ -172,8 +172,10 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
     bump();
     window.setTimeout(() => canvas.current?.fit(), 0);
   };
+  // Close every folder. The top folder stays open so its areas stay visible.
   const collapseAll = () => {
-    expanded.current = defaultExpanded(m);
+    expanded.current.fill(0);
+    expanded.current[0] = 1;
     bump();
     window.setTimeout(() => canvas.current?.fit(), 0);
   };

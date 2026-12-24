@@ -17,7 +17,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       ["-", "Zoom out"],
       ["left", "Pan (any arrow key)"],
       ["shift+e", "Expand all folders"],
-      ["shift+c", "Collapse to the main areas"],
+      ["shift+c", "Collapse all folders"],
       ["l", "Show or hide the areas and key"],
       ["shift+r", "Scan the folder again"],
     ],
