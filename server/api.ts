@@ -1,0 +1,327 @@
+import { createReadStream } from "node:fs";
+import { readFile, realpath, stat } from "node:fs/promises";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import {
+  FLAGS_DIR,
+  ensureMapForPath,
+  getMap,
+  listMaps,
+  writeJsonAtomic,
+  type MapConfig,
+} from "./config.ts";
+import { probe, quickLook, remuxToCache, transcodeStream } from "./media.ts";
+import { scan } from "./scan.ts";
+import { listZip, openZipEntry } from "./zip.ts";
+
+const TYPES: Record<string, string> = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  svg: "image/svg+xml",
+  ico: "image/x-icon",
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  mkv: "video/x-matroska",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  opus: "audio/ogg",
+  flac: "audio/flac",
+  txt: "text/plain; charset=utf-8",
+  json: "application/json; charset=utf-8",
+};
+
+const TEXT_LIMIT = 1024 * 1024;
+
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function send(res: ServerResponse, status: number, body: unknown) {
+  res.statusCode = status;
+  res.setHeader("content-type", "application/json; charset=utf-8");
+  res.setHeader("cache-control", "no-store");
+  res.end(JSON.stringify(body));
+}
+
+async function body(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > 20 * 1024 * 1024) throw new HttpError(413, "Request too large");
+    chunks.push(c as Buffer);
+  }
+  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+}
+
+/** Secrets stay unread: .env files are listed by the scan but never served. */
+export function isSecretName(name: string) {
+  const base = path.basename(name).toLowerCase();
+  return base === ".env" || base.startsWith(".env.") || base.endsWith(".env");
+}
+
+/** Resolves a map-relative path and refuses anything outside the map root. */
+async function inside(config: MapConfig, rel: string | null, allowSecret = false): Promise<string> {
+  if (rel === null) throw new HttpError(400, "Missing path");
+  if (!allowSecret && isSecretName(rel))
+    throw new HttpError(403, "Previews of .env files are turned off.");
+  const root = await realpath(config.root);
+  const target = path.resolve(root, rel);
+  if (target !== root && !target.startsWith(root + path.sep))
+    throw new HttpError(403, "Path is outside the map");
+  let real;
+  try {
+    real = await realpath(target);
+  } catch {
+    throw new HttpError(404, "Not found");
+  }
+  if (real !== root && !real.startsWith(root + path.sep))
+    throw new HttpError(403, "Path is outside the map");
+  return real;
+}
+
+function typeOf(name: string) {
+  const ext = path.extname(name).slice(1).toLowerCase();
+  return TYPES[ext] ?? "application/octet-stream";
+}
+
+/** Serves a file with HTTP range support, so video and audio can seek. */
+async function serveFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  file: string,
+  type = typeOf(file),
+) {
+  const st = await stat(file);
+  if (!st.isFile()) throw new HttpError(400, "Not a file");
+  res.setHeader("accept-ranges", "bytes");
+  res.setHeader("content-type", type);
+  res.setHeader("cache-control", "private, max-age=60");
+  res.setHeader("x-content-type-options", "nosniff");
+  if (type === "image/svg+xml")
+    res.setHeader(
+      "content-security-policy",
+      "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+    );
+  const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
+  if (range && st.size > 0) {
+    let start = range[1] ? Number(range[1]) : 0;
+    let end = range[2] ? Number(range[2]) : st.size - 1;
+    if (!range[1] && range[2]) {
+      start = Math.max(0, st.size - Number(range[2]));
+      end = st.size - 1;
+    }
+    if (start >= st.size || end < start) {
+      res.statusCode = 416;
+      res.setHeader("content-range", `bytes */${st.size}`);
+      res.end();
+      return;
+    }
+    end = Math.min(end, st.size - 1);
+    res.statusCode = 206;
+    res.setHeader("content-range", `bytes ${start}-${end}/${st.size}`);
+    res.setHeader("content-length", String(end - start + 1));
+    createReadStream(file, { start, end }).pipe(res);
+    return;
+  }
+  res.statusCode = 200;
+  res.setHeader("content-length", String(st.size));
+  if (req.method === "HEAD") {
+    res.end();
+    return;
+  }
+  createReadStream(file).pipe(res);
+}
+
+function sameOrigin(req: IncomingMessage) {
+  const host = req.headers.host ?? "";
+  if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) return false;
+  const site = req.headers["sec-fetch-site"];
+  if (site && site !== "same-origin" && site !== "none") return false;
+  const origin = req.headers.origin;
+  if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) return false;
+  return true;
+}
+
+const req2 = createRequire(import.meta.url);
+let latinAssets: string | undefined;
+function fontsLatinDir() {
+  if (!latinAssets) {
+    const fontsPkg = req2.resolve("@betteroffice/fonts/package.json");
+    const latinPkg = createRequire(fontsPkg).resolve("@betteroffice/fonts-latin/package.json");
+    latinAssets = path.join(path.dirname(latinPkg), "assets");
+  }
+  return latinAssets;
+}
+
+async function handleFonts(res: ServerResponse, url: URL) {
+  // /fonts/latin/<version>/<file>
+  const m = url.pathname.match(/^\/fonts\/latin\/[^/]+\/([A-Za-z0-9._-]+)$/);
+  if (!m) throw new HttpError(404, "Not found");
+  const file = path.join(fontsLatinDir(), m[1]);
+  const data = await readFile(file).catch(() => {
+    throw new HttpError(404, "Not found");
+  });
+  res.setHeader("content-type", "application/octet-stream");
+  res.setHeader("cache-control", "public, max-age=31536000, immutable");
+  res.end(data);
+}
+
+export async function handle(req: IncomingMessage, res: ServerResponse, next: () => void) {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const isApi = url.pathname.startsWith("/api/");
+  const isFonts = url.pathname.startsWith("/fonts/");
+  if (!isApi && !isFonts) return next();
+  try {
+    if (!sameOrigin(req)) throw new HttpError(403, "Forbidden");
+    if (isFonts) return await handleFonts(res, url);
+    const parts = url.pathname.split("/").filter(Boolean).slice(1); // drop "api"
+    const q = url.searchParams;
+
+    if (parts[0] === "maps" && parts.length === 1) {
+      if (req.method === "GET") {
+        const maps = await listMaps();
+        return send(res, 200, {
+          maps: maps.map((m) => ({ id: m.id, title: m.title, root: m.root })),
+          current: process.env.FOLDER_MAP_ID ?? maps[0]?.id ?? null,
+        });
+      }
+      if (req.method === "POST") {
+        if (!String(req.headers["content-type"]).startsWith("application/json"))
+          throw new HttpError(415, "JSON required");
+        const b = (await body(req)) as { path?: string };
+        if (!b.path) throw new HttpError(400, "Missing path");
+        const st = await stat(b.path.replace(/^~\//, `${process.env.HOME}/`)).catch(
+          () => undefined,
+        );
+        if (!st?.isDirectory()) throw new HttpError(400, "That folder doesn't exist.");
+        const m = await ensureMapForPath(b.path);
+        return send(res, 200, { id: m.id });
+      }
+    }
+
+    if (parts[0] !== "maps" || !parts[1]) throw new HttpError(404, "Not found");
+    const config = await getMap(decodeURIComponent(parts[1]));
+    if (!config) throw new HttpError(404, "Map not found");
+    const action = parts[2] ?? "";
+
+    switch (action) {
+      case "":
+        return send(res, 200, config);
+      case "scan":
+        return send(res, 200, await scan(config, q.get("refresh") === "1"));
+      case "flags": {
+        const file = path.join(FLAGS_DIR, `${config.id}.json`);
+        if (req.method === "GET") {
+          const data = await readFile(file, "utf8").then(JSON.parse, () => ({ flags: {} }));
+          return send(res, 200, data);
+        }
+        if (req.method === "PUT") {
+          if (!String(req.headers["content-type"]).startsWith("application/json"))
+            throw new HttpError(415, "JSON required");
+          const b = (await body(req)) as { flags?: Record<string, unknown> };
+          if (!b.flags || typeof b.flags !== "object") throw new HttpError(400, "Missing flags");
+          await writeJsonAtomic(file, { flags: b.flags, updatedAt: new Date().toISOString() });
+          return send(res, 200, { ok: true });
+        }
+        break;
+      }
+      case "file":
+        return await serveFile(req, res, await inside(config, q.get("path")));
+      case "text": {
+        const file = await inside(config, q.get("path"));
+        const st = await stat(file);
+        const fh = createReadStream(file, { start: 0, end: Math.min(st.size, TEXT_LIMIT) - 1 });
+        const chunks: Buffer[] = [];
+        if (st.size > 0) for await (const c of fh) chunks.push(c as Buffer);
+        return send(res, 200, {
+          text: Buffer.concat(chunks).toString("utf8"),
+          truncated: st.size > TEXT_LIMIT,
+          size: st.size,
+        });
+      }
+      case "probe":
+        return send(res, 200, await probe(await inside(config, q.get("path"))));
+      case "video": {
+        const file = await inside(config, q.get("path"));
+        const info = await probe(file);
+        if (q.get("mode") !== "transcode") {
+          const cached = await remuxToCache(file, info).catch(() => undefined);
+          if (cached) return await serveFile(req, res, cached, "video/mp4");
+        }
+        const start = Math.max(0, Number(q.get("start") ?? 0) || 0);
+        res.statusCode = 200;
+        res.setHeader("content-type", "video/mp4");
+        res.setHeader("cache-control", "no-store");
+        res.setHeader("x-video-duration", String(info.duration ?? ""));
+        const p = transcodeStream(file, start);
+        p.stdout.pipe(res);
+        res.on("close", () => p.kill("SIGKILL"));
+        return;
+      }
+      case "zip":
+        return send(res, 200, await listZip(await inside(config, q.get("path"))));
+      case "zip-entry": {
+        const file = await inside(config, q.get("path"));
+        const name = q.get("entry");
+        if (!name) throw new HttpError(400, "Missing entry");
+        if (isSecretName(name)) throw new HttpError(403, "Previews of .env files are turned off.");
+        const e = await openZipEntry(file, name);
+        res.statusCode = 200;
+        res.setHeader("content-type", typeOf(name));
+        res.setHeader("content-length", String(e.size));
+        res.setHeader("x-content-type-options", "nosniff");
+        if (typeOf(name) === "image/svg+xml")
+          res.setHeader(
+            "content-security-policy",
+            "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+          );
+        e.stream.pipe(res);
+        e.stream.on("end", e.close);
+        res.on("close", e.close);
+        return;
+      }
+      case "thumb": {
+        const png = await quickLook(
+          await inside(config, q.get("path")),
+          Number(q.get("size") ?? 1600) || 1600,
+        );
+        return await serveFile(req, res, png, "image/png");
+      }
+      case "open": {
+        if (req.method !== "POST") break;
+        if (!String(req.headers["content-type"]).startsWith("application/json"))
+          throw new HttpError(415, "JSON required");
+        const b = (await body(req)) as { path?: string; reveal?: boolean };
+        const target = await inside(config, b.path ?? null, true);
+        spawn("open", b.reveal ? ["-R", target] : [target], {
+          stdio: "ignore",
+          detached: true,
+        }).unref();
+        return send(res, 200, { ok: true });
+      }
+    }
+    throw new HttpError(404, "Not found");
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (!res.headersSent) send(res, status, { error: e instanceof Error ? e.message : String(e) });
+    else res.end();
+  }
+}
