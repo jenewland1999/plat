@@ -8,24 +8,25 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  ArrowLeftIcon,
-  ExternalLinkIcon,
-  FileArchiveIcon,
-  FolderIcon,
-  LoaderIcon,
-  LockIcon,
-} from "lucide-react";
+import { ExternalLinkIcon, LoaderIcon, LockIcon, BookOpenIcon, CodeIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PathText } from "@/components/path-text";
-import { DateText, SizeText } from "@/components/bits";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Keys } from "@/components/keys";
+import { langForExt } from "@/lib/highlight";
+import { setSettings, useSettings } from "@/lib/settings";
 import { api, urls } from "@/lib/api";
-import { NATIVE_VIDEO, previewKind, typeColour } from "@/lib/file-types";
-import { formatSize, type DateMode, type SizeMode } from "@/lib/format";
+import { NATIVE_VIDEO, previewKind } from "@/lib/file-types";
+import { FileIcon } from "@/components/file-icon";
+import { ZipViewer } from "./zip-viewer";
+import type { DateMode, SizeMode } from "@/lib/format";
 import { extOf } from "@/lib/model";
-import type { ZipEntry } from "@/lib/types";
 
 const OfficeViewer = lazy(() => import("./office-viewer"));
+const MarkdownView = lazy(() => import("./markdown-view"));
+const LazyCode = lazy(() => import("./markdown-view").then((m) => ({ default: m.CodeBlock })));
+
+type OfficeFont = { family: string; src: string; weight: number; style: "normal" | "italic" };
 
 export type Source =
   | { from: "file"; mapId: string; path: string; name: string }
@@ -41,19 +42,6 @@ export interface ViewerContext {
 
 function rawUrl(s: Source) {
   return s.from === "file" ? urls.file(s.mapId, s.path) : urls.zipEntry(s.mapId, s.path, s.entry);
-}
-
-export function TypeBadge({ name, className = "" }: { name: string; className?: string }) {
-  const e = extOf(name);
-  return (
-    <span
-      className={`inline-flex h-5 min-w-9 shrink-0 items-center justify-center rounded px-1 font-mono text-[10px] font-bold tracking-wide text-white ${className}`}
-      style={{ background: typeColour(e) }}
-      aria-hidden
-    >
-      {(e || "file").slice(0, 5).toUpperCase()}
-    </span>
-  );
 }
 
 function Centre({ children }: { children: ReactNode }) {
@@ -86,7 +74,7 @@ function Unsupported({
 }) {
   return (
     <Centre>
-      <TypeBadge name={source.name} className="h-8 min-w-14 text-xs" />
+      <FileIcon name={source.name} size="lg" />
       <p>
         {reason ??
           `This browser can't preview ${extOf(source.name) ? `.${extOf(source.name)} files` : "this file"} here.`}
@@ -154,7 +142,7 @@ export function FileViewer({ source, ctx }: { source: Source; ctx: ViewerContext
     case "audio":
       return (
         <Centre>
-          <TypeBadge name={source.name} className="h-8 min-w-14 text-xs" />
+          <FileIcon name={source.name} size="lg" />
           <audio
             key={url}
             controls
@@ -172,12 +160,29 @@ export function FileViewer({ source, ctx }: { source: Source; ctx: ViewerContext
     case "pptx":
       return (
         <Boundary key={url} fallback={fallback}>
-          <OfficeLoader url={url} kind={kind} name={source.name} fallback={fallback} />
+          <OfficeLoader
+            url={url}
+            fontsUrl={urls.officeFonts(
+              source.mapId,
+              source.path,
+              source.from === "zip" ? source.entry : undefined,
+            )}
+            kind={kind}
+            name={source.name}
+            fallback={fallback}
+          />
         </Boundary>
       );
     case "zip":
       return source.from === "file" ? (
-        <ZipViewer key={url} source={source} ctx={ctx} />
+        <ZipViewer
+          key={url}
+          source={source}
+          ctx={ctx}
+          renderEntry={(entry) => (
+            <FileViewer source={entry} ctx={{ ...ctx, openInApp: undefined, webUrl: undefined }} />
+          )}
+        />
       ) : (
         <Unsupported
           source={source}
@@ -187,7 +192,8 @@ export function FileViewer({ source, ctx }: { source: Source; ctx: ViewerContext
       );
     case "csv":
     case "text":
-      return <TextViewer key={url} source={source} csv={kind === "csv"} />;
+    case "markdown":
+      return <TextViewer key={url} source={source} kind={kind} />;
     default:
       return fallback;
   }
@@ -243,31 +249,43 @@ function QuickLook({
 
 function OfficeLoader({
   url,
+  fontsUrl,
   kind,
   name,
   fallback,
 }: {
   url: string;
+  fontsUrl: string;
   kind: "docx" | "xlsx" | "pptx";
   name: string;
   fallback: ReactNode;
 }) {
-  const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
+  const [data, setData] = useState<{ bytes: ArrayBuffer; fonts: OfficeFont[] } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const ac = new AbortController();
-    fetch(url, { signal: ac.signal })
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-      .then(setBytes)
+    const bytes = fetch(url, { signal: ac.signal }).then((r) =>
+      r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))),
+    );
+    // Fonts installed on this Mac. Without them the viewer falls back to substitutes.
+    const fonts = fetch(fontsUrl, { signal: ac.signal })
+      .then((r) => (r.ok ? r.json() : { fonts: [] }))
+      // Absolute URLs, because the viewer's workers can't resolve paths against this page.
+      .then((d: { fonts: OfficeFont[] }) =>
+        d.fonts.map((f) => ({ ...f, src: new URL(f.src, location.href).href })),
+      )
+      .catch(() => []);
+    Promise.all([bytes, fonts])
+      .then(([b, f]) => setData({ bytes: b, fonts: f }))
       .catch((e) => !ac.signal.aborted && (console.error(e), setFailed(true)));
     return () => ac.abort();
-  }, [url]);
+  }, [url, fontsUrl]);
   if (failed) return <>{fallback}</>;
-  if (!bytes) return <Loading />;
+  if (!data) return <Loading />;
   return (
     <div className="office-preview size-full overflow-hidden bg-white text-black" data-office>
       <Suspense fallback={<Loading label="Starting the Office viewer…" />}>
-        <OfficeViewer kind={kind} bytes={bytes} name={name} />
+        <OfficeViewer kind={kind} bytes={data.bytes} fonts={data.fonts} name={name} />
       </Suspense>
     </div>
   );
@@ -303,7 +321,34 @@ function parseCsv(text: string, sep: string) {
   return rows;
 }
 
-function TextViewer({ source, csv }: { source: Source; csv: boolean }) {
+/** Resolves a link or image path in a Markdown file against the file's own folder. */
+function resolver(source: Source) {
+  const base = source.from === "file" ? source.path : source.entry;
+  return (href: string) => {
+    let target: string;
+    try {
+      target = decodeURIComponent(href.split(/[?#]/)[0]);
+    } catch {
+      return undefined;
+    }
+    if (!target) return undefined;
+    const parts = target.startsWith("/") ? [] : base.split("/").slice(0, -1);
+    for (const seg of target.split("/")) {
+      if (seg === "..") {
+        if (!parts.length) return undefined;
+        parts.pop();
+      } else if (seg && seg !== ".") parts.push(seg);
+    }
+    const p = parts.join("/");
+    return source.from === "file"
+      ? urls.file(source.mapId, p)
+      : urls.zipEntry(source.mapId, source.path, p);
+  };
+}
+
+function TextViewer({ source, kind }: { source: Source; kind: "csv" | "text" | "markdown" }) {
+  const csv = kind === "csv";
+  const { markdownMode } = useSettings();
   const url = rawUrl(source);
   const [data, setData] = useState<{ text: string; truncated: boolean } | null>(null);
   const [error, setError] = useState("");
@@ -379,13 +424,77 @@ function TextViewer({ source, csv }: { source: Source; csv: boolean }) {
         {note}
       </div>
     );
+  const plain = (
+    <pre className="p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">{data.text}</pre>
+  );
+  const source_ = (
+    <Suspense fallback={plain}>
+      <LazyCode code={data.text} lang={langForExt(extOf(source.name))} className="raw-code" />
+    </Suspense>
+  );
+  if (kind === "markdown")
+    return (
+      <div className="flex size-full flex-col">
+        <div className="flex items-center justify-end gap-2 border-b px-3 py-1.5">
+          <MarkdownModeToggle />
+        </div>
+        <div key={markdownMode} className="min-h-0 flex-1 overflow-auto" data-scroll>
+          {markdownMode === "raw" ? (
+            source_
+          ) : (
+            <Suspense fallback={<Loading label="Formatting…" />}>
+              <MarkdownView text={data.text} resolve={resolver(source)} />
+            </Suspense>
+          )}
+        </div>
+        {note}
+      </div>
+    );
   return (
     <div className="flex size-full flex-col">
-      <pre className="min-h-0 flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">
-        {data.text}
-      </pre>
+      <div className="min-h-0 flex-1 overflow-auto">{source_}</div>
       {note}
     </div>
+  );
+}
+
+// The tooltip's data-state hides the item's own, so style the selected item by aria-checked.
+const toggleItem =
+  "text-muted-foreground aria-checked:bg-muted aria-checked:text-foreground gap-1.5 px-2.5 text-xs";
+
+/** Switches Markdown between formatted and source views. The choice is remembered. */
+function MarkdownModeToggle() {
+  const { markdownMode } = useSettings();
+  return (
+    <ToggleGroup
+      type="single"
+      size="sm"
+      variant="outline"
+      value={markdownMode}
+      onValueChange={(v) => v && setSettings({ markdownMode: v as "rendered" | "raw" })}
+      aria-label="Markdown view"
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <ToggleGroupItem value="rendered" className={toggleItem}>
+            <BookOpenIcon /> Formatted
+          </ToggleGroupItem>
+        </TooltipTrigger>
+        <TooltipContent>
+          Switch view <Keys keys="r" />
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <ToggleGroupItem value="raw" className={toggleItem}>
+            <CodeIcon /> Source
+          </ToggleGroupItem>
+        </TooltipTrigger>
+        <TooltipContent>
+          Switch view <Keys keys="r" />
+        </TooltipContent>
+      </Tooltip>
+    </ToggleGroup>
   );
 }
 
@@ -507,127 +616,6 @@ function VideoViewer({ source, ctx }: { source: Source; ctx: ViewerContext }) {
           <span className="text-white/60">Converted live. Use this bar to jump.</span>
         </div>
       )}
-    </div>
-  );
-}
-
-function ZipViewer({
-  source,
-  ctx,
-}: {
-  source: Extract<Source, { from: "file" }>;
-  ctx: ViewerContext;
-}) {
-  const [data, setData] = useState<{ entries: ZipEntry[]; truncated: boolean } | null>(null);
-  const [error, setError] = useState("");
-  const [open, setOpen] = useState<ZipEntry | null>(null);
-  const [filter, setFilter] = useState("");
-  const backRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    api.zip(source.mapId, source.path).then(setData, (e: Error) => setError(e.message));
-  }, [source.mapId, source.path]);
-  useEffect(() => {
-    if (open) backRef.current?.focus();
-  }, [open]);
-  if (error) return <Centre>{error}</Centre>;
-  if (!data) return <Loading label="Reading the zip…" />;
-  if (open)
-    return (
-      <div className="flex size-full flex-col">
-        <div className="flex items-center gap-2 border-b px-3 py-1.5 text-sm">
-          <Button
-            ref={backRef}
-            data-zip-back
-            variant="ghost"
-            size="sm"
-            onClick={() => setOpen(null)}
-          >
-            <ArrowLeftIcon /> Back to zip
-          </Button>
-          <TypeBadge name={open.name} />
-          <PathText path={open.name} className="flex-1 font-mono text-xs" />
-          <span className="text-muted-foreground text-xs">
-            {formatSize(open.size, ctx.sizeMode)}
-          </span>
-        </div>
-        <div className="min-h-0 flex-1">
-          <FileViewer
-            source={{
-              from: "zip",
-              mapId: source.mapId,
-              path: source.path,
-              entry: open.name,
-              name: open.name.split("/").pop() ?? open.name,
-            }}
-            ctx={{ ...ctx, openInApp: undefined, webUrl: undefined }}
-          />
-        </div>
-      </div>
-    );
-  const junk = (n: string) => n.startsWith("__MACOSX/") || /(^|\/)(\._[^/]*|\.DS_Store)$/.test(n);
-  const files = data.entries.filter(
-    (e) =>
-      !e.dir && !junk(e.name) && (!filter || e.name.toLowerCase().includes(filter.toLowerCase())),
-  );
-  const total = data.entries.filter((e) => !e.dir && !junk(e.name));
-  return (
-    <div className="flex size-full flex-col">
-      <div className="flex items-center gap-3 border-b px-4 py-2 text-sm">
-        <FileArchiveIcon className="text-muted-foreground size-4" />
-        <span>
-          {total.length.toLocaleString("en-GB")} files ·{" "}
-          {formatSize(
-            total.reduce((a, e) => a + e.size, 0),
-            ctx.sizeMode,
-          )}{" "}
-          uncompressed
-          {data.truncated && " (first entries only)"}
-        </span>
-        <input
-          type="search"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="Filter entries"
-          aria-label="Filter zip entries"
-          className="ml-auto h-7 w-56 rounded-md border bg-transparent px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        />
-      </div>
-      <ul className="min-h-0 flex-1 overflow-auto p-1.5 text-sm" aria-label="Zip contents">
-        {files.map((e) => {
-          const parts = e.name.split("/");
-          const name = parts.pop()!;
-          return (
-            <li key={e.name}>
-              <button
-                type="button"
-                disabled={e.encrypted}
-                onClick={() => setOpen(e)}
-                className="hover:bg-muted focus-visible:bg-muted grid w-full grid-cols-[auto_1fr_auto_auto] items-center gap-3 rounded-md px-2 py-1.5 text-left outline-none disabled:opacity-50"
-              >
-                <TypeBadge name={name} />
-                <span className="min-w-0">
-                  <span className="block truncate">{name}</span>
-                  {parts.length > 0 && (
-                    <span className="text-muted-foreground flex items-center gap-1 text-xs">
-                      <FolderIcon className="size-3 shrink-0" />
-                      <PathText path={parts.join("/")} className="font-mono" />
-                    </span>
-                  )}
-                </span>
-                <span className="text-muted-foreground text-xs">
-                  <SizeText bytes={e.size} mode={ctx.sizeMode} />
-                </span>
-                <span className="text-muted-foreground w-28 text-right text-xs">
-                  {e.encrypted ? "Encrypted" : <DateText ms={e.modified} mode={ctx.dateMode} />}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-        {!files.length && (
-          <li className="text-muted-foreground p-4 text-center">No entries match.</li>
-        )}
-      </ul>
     </div>
   );
 }

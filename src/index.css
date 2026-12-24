@@ -161,3 +161,234 @@
     stroke: var(--color-amber-500);
   }
 }
+
+/* Office previews draw on white pages, so their scroll bars should be light too. */
+.office-preview {
+  color-scheme: light;
+}
+/* Slide thumbnails: a classic scroll bar takes width from the rail, so let thumbnails shrink instead of overflowing. */
+.office-preview aside {
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+}
+.office-preview aside canvas {
+  max-width: 100%;
+  height: auto !important;
+}
+
+/* Syntax highlighting: Shiki writes light colours inline and dark ones as variables. */
+.dark .shiki,
+.dark .shiki span {
+  color: var(--shiki-dark) !important;
+}
+.code-block pre {
+  overflow-x: auto;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  padding: 0.875rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  background: color-mix(in oklch, var(--muted) 60%, transparent);
+}
+.code-block pre.shiki {
+  background-color: color-mix(in oklch, var(--muted) 60%, transparent) !important;
+}
+.dark .code-block pre.shiki {
+  background-color: color-mix(in oklch, var(--muted) 60%, transparent) !important;
+}
+/* Source view of a whole file: no frame, and long lines wrap. */
+.raw-code pre {
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  min-height: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.75rem;
+}
+
+/* Formatted Markdown, close to GitHub's reading style. */
+.markdown {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 2rem 2.5rem 4rem;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+.markdown > * + *,
+.markdown li > * + * {
+  margin-top: 1em;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1.75em;
+  scroll-margin-top: 1rem;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown h1 {
+  font-size: 1.875rem;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+.markdown h2 {
+  font-size: 1.4375rem;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+.markdown h3 {
+  font-size: 1.1875rem;
+}
+.markdown h4 {
+  font-size: 1rem;
+}
+.markdown h5,
+.markdown h6 {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.markdown a {
+  color: oklch(0.55 0.17 255);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in oklch, currentColor 40%, transparent);
+}
+.dark .markdown a {
+  color: oklch(0.75 0.13 250);
+}
+.markdown strong {
+  font-weight: 600;
+}
+.markdown ul {
+  list-style: disc;
+  padding-left: 1.5em;
+}
+.markdown ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+}
+.markdown li + li {
+  margin-top: 0.25em;
+}
+.markdown li::marker {
+  color: var(--muted-foreground);
+}
+.markdown li:has(> .task-box),
+.markdown li:has(> p > .task-box) {
+  list-style: none;
+}
+.markdown ul:has(> li > .task-box) {
+  padding-left: 0;
+}
+.markdown li ul:has(> li > .task-box) {
+  padding-left: 1.5em;
+}
+.markdown li > ul,
+.markdown li > ol {
+  margin-top: 0.25em;
+}
+.task-box {
+  display: inline-flex;
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.5em;
+  vertical-align: -0.15em;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--input);
+  border-radius: 4px;
+}
+.task-box svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.task-box-checked {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+.markdown :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  padding: 0.15em 0.35em;
+  border-radius: 0.3rem;
+  background: var(--muted);
+}
+.markdown blockquote {
+  padding-left: 1em;
+  border-left: 3px solid var(--border);
+  color: var(--muted-foreground);
+}
+.markdown .alert {
+  padding: 0.5em 1em;
+  border-left-width: 3px;
+  border-left-style: solid;
+}
+.markdown .alert > * + * {
+  margin-top: 0.5em;
+}
+.markdown .alert-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-weight: 600;
+}
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 2em 0;
+}
+.markdown img {
+  max-width: 100%;
+  border-radius: var(--radius-md);
+}
+.markdown .table-wrap {
+  overflow-x: auto;
+}
+.markdown table {
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid var(--border);
+  padding: 0.4em 0.75em;
+  text-align: left;
+  vertical-align: top;
+}
+.markdown th {
+  font-weight: 600;
+  background: var(--muted);
+}
+.markdown tr:nth-child(even) td {
+  background: color-mix(in oklch, var(--muted) 40%, transparent);
+}
+.markdown .front-matter summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.markdown .front-matter .code-block {
+  margin-top: 0.5em;
+}
+.markdown details > summary {
+  cursor: pointer;
+}
+.mermaid-diagram svg {
+  display: block;
+  margin-inline: auto;
+  max-width: none !important;
+  height: auto;
+}
+.mermaid-fit svg {
+  width: 100%;
+}

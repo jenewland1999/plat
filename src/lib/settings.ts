@@ -8,6 +8,8 @@ export interface Settings {
   dateMode: DateMode;
   sizeMode: SizeMode;
   legendOpen: boolean;
+  /** How Markdown files preview: formatted, or the source text. */
+  markdownMode: "rendered" | "raw";
 }
 
 const KEY = "folder-map:settings";
@@ -16,6 +18,7 @@ const defaults: Settings = {
   dateMode: "relative",
   sizeMode: "short",
   legendOpen: false,
+  markdownMode: "rendered",
 };
 
 let state: Settings = (() => {
@@ -56,6 +59,21 @@ export function applyTheme() {
 }
 media.addEventListener("change", applyTheme);
 applyTheme();
+
+/** True while the page shows the dark theme. */
+export function useIsDark() {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      media.addEventListener("change", l);
+      return () => {
+        listeners.delete(l);
+        media.removeEventListener("change", l);
+      };
+    },
+    () => document.documentElement.classList.contains("dark"),
+  );
+}
 
 export function cycleTheme() {
   const order: Theme[] = ["system", "light", "dark"];

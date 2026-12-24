@@ -13,12 +13,15 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { IconButton } from "@/components/keys";
 import { PathText } from "@/components/path-text";
 import { DateText, FlagHover, SizeText } from "@/components/bits";
-import { FileViewer, TypeBadge } from "./viewers";
+import { FileViewer } from "./viewers";
+import { FileIcon } from "@/components/file-icon";
 import { webUrl } from "@/lib/api";
 import type { DateMode, SizeMode } from "@/lib/format";
 import { filePath, fileKey, type Model } from "@/lib/model";
 import type { Flags, MapConfig } from "@/lib/types";
 import { isTyping } from "@/lib/hotkeys";
+import { previewKind } from "@/lib/file-types";
+import { getSettings, setSettings } from "@/lib/settings";
 
 export interface PreviewState {
   list: number[];
@@ -96,7 +99,12 @@ export function PreviewDialog({
                   ? () => onFlag(key)
                   : k === "o" && !e.shiftKey
                     ? () => onOpen(path)
-                    : undefined;
+                    : k === "r" && !e.shiftKey && previewKind(name) === "markdown"
+                      ? () =>
+                          setSettings({
+                            markdownMode: getSettings().markdownMode === "raw" ? "rendered" : "raw",
+                          })
+                      : undefined;
           if (action) {
             e.preventDefault();
             action();
@@ -104,13 +112,11 @@ export function PreviewDialog({
         }}
       >
         <header className="flex items-center gap-3 border-b px-4 py-2.5">
-          <TypeBadge name={name} />
+          <FileIcon name={name} />
           <div className="min-w-0 flex-1">
-            <DialogTitle className="truncate text-sm font-semibold">{name}</DialogTitle>
-            <DialogDescription asChild>
-              <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
-                <PathText path={`${config.title}/${path}`} className="min-w-0 shrink font-mono" />
-                <span aria-hidden>·</span>
+            <div className="flex min-w-0 items-baseline gap-2">
+              <DialogTitle className="truncate text-sm font-semibold">{name}</DialogTitle>
+              <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs">
                 <SizeText bytes={m.fSize[j]} mode={sizeMode} />
                 {m.fMtime[j] > 0 && (
                   <>
@@ -124,6 +130,11 @@ export function PreviewDialog({
                     <CloudIcon className="size-3" /> Online only, so previewing downloads it
                   </span>
                 )}
+              </span>
+            </div>
+            <DialogDescription asChild>
+              <div className="text-muted-foreground flex min-w-0 text-xs">
+                <PathText path={`${config.title}/${path}`} className="flex-1 font-mono" />
               </div>
             </DialogDescription>
           </div>
