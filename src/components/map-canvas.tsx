@@ -5,6 +5,7 @@ import {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useId,
   useRef,
 } from "react";
 import type { Model } from "@/lib/model";
@@ -13,6 +14,7 @@ import { measurer } from "@/lib/truncate";
 
 export const NODEW = 230;
 export const NODEH = 42;
+const NODER = 8;
 const COLW = 290;
 const ROWH = 54;
 
@@ -89,6 +91,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     onViewChange,
   } = props;
   const svgRef = useRef<SVGSVGElement>(null);
+  const clipId = useId();
   const worldRef = useRef<SVGGElement>(null);
   const view = useRef<View>({ x: 40, y: 300, k: 0.9 });
   const anim = useRef<number>(0);
@@ -381,6 +384,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
       aria-label="Folder map. Drag to pan, scroll to zoom."
       tabIndex={0}
     >
+      <defs>
+        <clipPath id={clipId}>
+          <rect width={NODEW} height={NODEH} rx={NODER} />
+        </clipPath>
+      </defs>
       <g ref={worldRef}>
         <path d={edges.join("")} className="fill-none stroke-border" strokeWidth={1.5} />
         <path
@@ -402,6 +410,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
             self={selfFlagged(i)}
             sizeMode={sizeMode}
             onKey={activateStable}
+            clipId={clipId}
           />
         ))}
       </g>
@@ -420,6 +429,8 @@ interface NodeProps {
   self: boolean;
   sizeMode: SizeMode;
   onKey: (i: number, deep: boolean) => void;
+  /** Clips the colour bars to the box's rounded corners. */
+  clipId: string;
 }
 
 const Node = memo(function Node({
@@ -433,6 +444,7 @@ const Node = memo(function Node({
   self,
   sizeMode,
   onKey,
+  clipId,
 }: NodeProps) {
   const hasKids = m.kids[i].length > 0;
   const group = !!m.isGroup[i];
@@ -448,7 +460,7 @@ const Node = memo(function Node({
   const wf = files
     ? Math.max(4, (NODEW - 8) * (Math.log(files + 1) / Math.log(m.maxAreaFiles + 1)))
     : 0;
-  const maxName = NODEW - 22 - (hasKids ? 10 : 0) - (flags ? 34 : 0);
+  const maxName = NODEW - 27 - (hasKids ? 8 : 0) - (flags ? 34 : 0);
   return (
     <g
       data-i={i}
@@ -465,18 +477,20 @@ const Node = memo(function Node({
         }
       }}
     >
+      <rect width={NODEW} height={NODEH} rx={NODER} className="fill-card" />
+      <g clipPath={`url(#${clipId})`}>
+        <rect width={5} height={NODEH} fill={accent} />
+        {wf > 0 && <rect x={5} y={NODEH - 3} width={wf} height={3} fill={accent} opacity={0.35} />}
+      </g>
+      {/* The outline goes on top, so it stays even all the way round. */}
       <rect
         width={NODEW}
         height={NODEH}
-        rx={8}
-        className={`box fill-card transition-[stroke] duration-150 ${selected ? "stroke-primary" : self ? "stroke-amber-500" : "stroke-border group-hover:stroke-ring"} group-focus-visible:stroke-ring`}
+        rx={NODER}
+        className={`box fill-none transition-[stroke] duration-150 ${selected ? "stroke-primary" : self ? "stroke-amber-500" : "stroke-border group-hover:stroke-ring"} group-focus-visible:stroke-ring`}
         strokeWidth={selected ? 2.5 : self ? 2 : 1}
         strokeDasharray={faded || group ? "5 3" : undefined}
       />
-      <rect x={0} y={0} width={5} height={NODEH} rx={2} fill={accent} />
-      {wf > 0 && (
-        <rect x={6} y={NODEH - 4} width={wf} height={3} rx={1.5} fill={accent} opacity={0.35} />
-      )}
       <text
         x={13}
         y={17}
