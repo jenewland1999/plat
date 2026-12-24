@@ -434,7 +434,8 @@ function BelowMenu({ i, onBelow }: { i: number; onBelow: (i: number, open: boole
           </DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <p className="text-muted-foreground px-2 py-1 text-xs">
+        {/* Zero width, so the tip wraps to the menu items instead of widening the menu. */}
+        <p className="text-muted-foreground w-0 min-w-full px-2 py-1 text-xs">
           Tip: ⌥-click a folder on the map to do the same.
         </p>
       </DropdownMenuContent>
