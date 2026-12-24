@@ -1,6 +1,7 @@
 import {
   Component,
   lazy,
+  useCallback,
   Suspense,
   useEffect,
   useMemo,
@@ -24,6 +25,7 @@ import { extOf } from "@/lib/model";
 
 const OfficeViewer = lazy(() => import("./office-viewer"));
 const MarkdownView = lazy(() => import("./markdown-view"));
+const EmailViewer = lazy(() => import("./email-viewer"));
 const LazyCode = lazy(() => import("./markdown-view").then((m) => ({ default: m.CodeBlock })));
 
 type OfficeFont = { family: string; src: string; weight: number; style: "normal" | "italic" };
@@ -190,6 +192,8 @@ export function FileViewer({ source, ctx }: { source: Source; ctx: ViewerContext
           reason="Open the outer zip's entries one level at a time."
         />
       );
+    case "email":
+      return <EmailLoader key={url} url={url} name={source.name} fallback={fallback} />;
     case "csv":
     case "text":
     case "markdown":
@@ -197,6 +201,17 @@ export function FileViewer({ source, ctx }: { source: Source; ctx: ViewerContext
     default:
       return fallback;
   }
+}
+
+function EmailLoader({ url, name, fallback }: { url: string; name: string; fallback: ReactNode }) {
+  const [failed, setFailed] = useState(false);
+  const fail = useCallback(() => setFailed(true), []);
+  if (failed) return <>{fallback}</>;
+  return (
+    <Suspense fallback={<Loading />}>
+      <EmailViewer url={url} name={name} onFail={fail} />
+    </Suspense>
+  );
 }
 
 function ImageViewer({ url, name, fallback }: { url: string; name: string; fallback: ReactNode }) {
