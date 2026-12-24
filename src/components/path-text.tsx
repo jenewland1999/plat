@@ -31,9 +31,11 @@ export function PathText({ path, className }: { path: string; className?: string
     return truncatePath(path, (s) => measure(s) <= box.width - 1);
   }, [path, box]);
   const shortened = text !== path;
+  // Always controlled, so the tooltip never switches modes when the text starts or stops fitting.
+  const [open, setOpen] = useState(false);
 
   return (
-    <Tooltip open={shortened ? undefined : false}>
+    <Tooltip open={shortened && open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>
         <span
           ref={ref}
