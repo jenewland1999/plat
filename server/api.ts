@@ -14,7 +14,8 @@ import {
 } from "./config.ts";
 import { probe, quickLook, remuxToCache, transcodeStream } from "./media.ts";
 import { scan } from "./scan.ts";
-import { listZip, openZipEntry } from "./zip.ts";
+import { listZip, openZipEntry, readZipTexts } from "./zip.ts";
+import { familiesInXml, fontBytes, fontsFor } from "./fonts.ts";
 
 const TYPES: Record<string, string> = {
   pdf: "application/pdf",
@@ -195,6 +196,15 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
     const parts = url.pathname.split("/").filter(Boolean).slice(1); // drop "api"
     const q = url.searchParams;
 
+    if (parts[0] === "fonts" && parts[1]) {
+      const data = await fontBytes(parts[1]);
+      if (!data) throw new HttpError(404, "Not found");
+      res.setHeader("content-type", "font/ttf");
+      res.setHeader("cache-control", "private, max-age=86400");
+      res.end(data);
+      return;
+    }
+
     if (parts[0] === "maps" && parts.length === 1) {
       if (req.method === "GET") {
         const maps = await listMaps();
@@ -275,6 +285,17 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
         p.stdout.pipe(res);
         res.on("close", () => p.kill("SIGKILL"));
         return;
+      }
+      case "office-fonts": {
+        const families = new Set<string>();
+        if (!q.get("entry")) {
+          const parts = await readZipTexts(
+            await inside(config, q.get("path")),
+            (n) => /^(word|ppt|xl)\/.*\.xml$/.test(n) && !/\/(media|embeddings)\//.test(n),
+          ).catch(() => new Map<string, string>());
+          for (const xml of parts.values()) familiesInXml(xml, families);
+        }
+        return send(res, 200, { families: [...families], fonts: await fontsFor(families) });
       }
       case "zip":
         return send(res, 200, await listZip(await inside(config, q.get("path"))));

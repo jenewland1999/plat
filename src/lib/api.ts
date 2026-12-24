@@ -52,6 +52,8 @@ export const urls = {
   thumb: (id: string, path: string) => `${base(id)}/thumb?path=${encodeURIComponent(path)}`,
   zipEntry: (id: string, path: string, entry: string) =>
     `${base(id)}/zip-entry?path=${encodeURIComponent(path)}&entry=${encodeURIComponent(entry)}`,
+  officeFonts: (id: string, path: string, entry?: string) =>
+    `${base(id)}/office-fonts?path=${encodeURIComponent(path)}${entry ? `&entry=${encodeURIComponent(entry)}` : ""}`,
 };
 
 function segs(p: string) {
