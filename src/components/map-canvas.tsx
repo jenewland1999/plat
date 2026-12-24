@@ -17,6 +17,21 @@ export const NODEH = 42;
 const NODER = 8;
 const COLW = 290;
 const ROWH = 54;
+/** A folder with at least this many folded subfolders packs them into a grid inside a panel. */
+const GRID_MIN = 9;
+const GRID_COLW = NODEW + 30;
+const PANEL_PAD = 12;
+const PANEL_HEAD = 26;
+const PANEL_GAP = 8;
+
+interface Panel {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  parent: number;
+  count: number;
+}
 
 export interface MapCanvasHandle {
   fit: () => void;
@@ -107,22 +122,49 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     const X = new Float64Array(m.N);
     const Y = new Float64Array(m.N);
     const visible: number[] = [];
-    let row = 0;
+    /** Nodes inside a grid panel. They get no line of their own: the panel has one. */
+    const packed = new Uint8Array(m.N);
+    const panels: Panel[] = [];
+    // The centre of the next row.
+    let cursor = 0;
+    const isOpen = (i: number) => !!expanded[i] && m.kids[i].length > 0;
     const rec = (i: number, d: number): number => {
       const ch = m.kids[i];
       let y: number;
-      if (expanded[i] && ch.length) {
-        let first = 0;
-        let last = 0;
-        for (let j = 0; j < ch.length; j++) {
-          const cy = rec(ch[j], d + 1);
-          if (j === 0) first = cy;
-          last = cy;
+      if (isOpen(i)) {
+        const folded = ch.filter((c) => !isOpen(c));
+        const grid = folded.length >= GRID_MIN ? folded : [];
+        const ys: number[] = [];
+        // Open subfolders keep their own line, so their branches never cross the grid.
+        for (const c of grid.length ? ch.filter(isOpen) : ch) ys.push(rec(c, d + 1));
+        if (grid.length) {
+          const cols = Math.min(4, Math.max(2, Math.round(Math.sqrt(grid.length / 2))));
+          const rows = Math.ceil(grid.length / cols);
+          const top = cursor - ROWH / 2 + PANEL_GAP;
+          const firstY = top + PANEL_HEAD + NODEH / 2;
+          const x0 = (d + 1) * COLW;
+          grid.forEach((c, k) => {
+            X[c] = x0 + Math.floor(k / rows) * GRID_COLW;
+            Y[c] = firstY + (k % rows) * ROWH;
+            packed[c] = 1;
+            visible.push(c);
+          });
+          const h = PANEL_HEAD + (rows - 1) * ROWH + NODEH + PANEL_PAD;
+          panels.push({
+            x: x0 - PANEL_PAD,
+            y: top,
+            w: (cols - 1) * GRID_COLW + NODEW + PANEL_PAD * 2,
+            h,
+            parent: i,
+            count: grid.length,
+          });
+          ys.push(top + h / 2);
+          cursor = top + h + PANEL_GAP + ROWH / 2;
         }
-        y = (first + last) / 2;
+        y = (Math.min(...ys) + Math.max(...ys)) / 2;
       } else {
-        y = row * ROWH;
-        row++;
+        y = cursor;
+        cursor += ROWH;
       }
       X[i] = d * COLW;
       Y[i] = y;
@@ -130,7 +172,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
       return y;
     };
     rec(0, 0);
-    return { X, Y, visible };
+    return { X, Y, visible, packed, panels };
     // `version` changes whenever `expanded` is mutated in place.
   }, [m, version, expanded]);
 
@@ -362,18 +404,23 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     };
   }, [apply]);
 
-  const { X, Y, visible } = layout;
+  const { X, Y, visible, packed, panels } = layout;
   const edges: string[] = [];
   const fadedEdges: string[] = [];
+  const edge = (x1: number, y1: number, x2: number, y2: number) => {
+    const mx = (x1 + x2) / 2;
+    return `M${x1},${y1}C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+  };
+  for (const pn of panels)
+    edges.push(edge(X[pn.parent] + NODEW, Y[pn.parent], pn.x, pn.y + pn.h / 2));
   for (const i of visible) {
     const p = m.parent[i];
-    if (p < 0) continue;
+    if (p < 0 || packed[i]) continue;
     const x1 = X[p] + NODEW;
     const y1 = Y[p];
     const x2 = X[i];
     const y2 = Y[i];
-    const mx = (x1 + x2) / 2;
-    (m.faded[i] ? fadedEdges : edges).push(`M${x1},${y1}C${mx},${y1} ${mx},${y2} ${x2},${y2}`);
+    (m.faded[i] ? fadedEdges : edges).push(edge(x1, y1, x2, y2));
   }
 
   return (
@@ -390,6 +437,26 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
         </clipPath>
       </defs>
       <g ref={worldRef}>
+        {panels.map((pn) => (
+          <g key={`p${pn.parent}`} aria-hidden>
+            <rect
+              x={pn.x}
+              y={pn.y}
+              width={pn.w}
+              height={pn.h}
+              rx={14}
+              className="fill-foreground/[0.025] stroke-border"
+              strokeDasharray="4 4"
+            />
+            <text
+              x={pn.x + PANEL_PAD + 2}
+              y={pn.y + 17}
+              className="fill-muted-foreground text-[11px] font-medium"
+            >
+              {plural(pn.count, "folder")}
+            </text>
+          </g>
+        ))}
         <path d={edges.join("")} className="fill-none stroke-border" strokeWidth={1.5} />
         <path
           d={fadedEdges.join("")}
