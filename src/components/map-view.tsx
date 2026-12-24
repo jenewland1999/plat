@@ -375,16 +375,21 @@ export function MapView({ config, scan, switcher, onRescan }: Props) {
             </DropdownMenuContent>
           </DropdownMenu>
           <IconButton
-            label="Flags"
+            label={nFlags ? `Flags (${nFlags})` : "Flags"}
             keys="shift+f"
             onClick={toggleFlags}
             aria-pressed={panel?.kind === "flags"}
-            className="relative"
+            size={nFlags ? "sm" : "icon-sm"}
+            className={nFlags ? "gap-1.5 px-2" : undefined}
           >
             <FlagIcon className={nFlags ? "fill-amber-500 text-amber-500" : ""} />
+            {/* The count sits beside the icon so it never covers it. */}
             {nFlags > 0 && (
-              <span className="bg-foreground text-background absolute -top-1 -right-1 min-w-4 rounded-full px-1 text-[10px] leading-4 font-semibold tabular-nums">
-                {nFlags}
+              <span
+                aria-hidden
+                className="bg-muted text-foreground rounded-full px-1.5 text-[11px] leading-4.5 font-semibold tabular-nums"
+              >
+                {nFlags > 999 ? "999+" : nFlags}
               </span>
             )}
           </IconButton>
