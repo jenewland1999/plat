@@ -85,3 +85,43 @@ export async function openZipEntry(
     zip.readEntry();
   });
 }
+
+/** Reads small text parts of a zip, such as the XML inside an Office file. */
+export async function readZipTexts(
+  file: string,
+  want: (name: string) => boolean,
+  maxEach = 4 * 1024 * 1024,
+): Promise<Map<string, string>> {
+  const zip = await open(file);
+  const out = new Map<string, string>();
+  await new Promise<void>((resolve, reject) => {
+    zip.on("entry", (e: yauzl.Entry) => {
+      if (
+        !want(e.fileName) ||
+        e.uncompressedSize > maxEach ||
+        (e.generalPurposeBitFlag & 1) === 1
+      ) {
+        zip.readEntry();
+        return;
+      }
+      zip.openReadStream(e, (err, stream) => {
+        if (err || !stream) {
+          zip.readEntry();
+          return;
+        }
+        const chunks: Buffer[] = [];
+        stream.on("data", (c: Buffer) => chunks.push(c));
+        stream.on("end", () => {
+          out.set(e.fileName, Buffer.concat(chunks).toString("utf8"));
+          zip.readEntry();
+        });
+        stream.on("error", reject);
+      });
+    });
+    zip.on("end", () => resolve());
+    zip.on("error", reject);
+    zip.readEntry();
+  });
+  zip.close();
+  return out;
+}
