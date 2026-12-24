@@ -38,13 +38,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { IconButton, Keys } from "@/components/keys";
 import { PathText } from "@/components/path-text";
-import { DateText, FlagDetail, FlagHover, SizeText } from "@/components/bits";
+import { DateText, FlagDetail, FlagHover, SectionHeading, SizeText } from "@/components/bits";
 import { FileList } from "@/components/file-list";
 import { webUrl } from "@/lib/api";
 import type { FlagStatus } from "@/lib/flags";
 import { plural, type DateMode, type SizeMode } from "@/lib/format";
 import { ancestors, folderKey, groupOf, type Model } from "@/lib/model";
 import type { Flags, MapConfig } from "@/lib/types";
+import { setSettings, useSettings } from "@/lib/settings";
 import { cn } from "cn";
 
 export type PanelState = { kind: "folder"; i: number; fileHit?: number } | { kind: "flags" };
@@ -120,6 +121,7 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
     onCopy,
     onToggle,
   } = props;
+  const { subfoldersOpen } = useSettings();
   const isGroup = !!m.isGroup[i];
   const path = m.path[i];
   const fkey = folderKey(m, i);
@@ -256,9 +258,14 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
       {subs.length > 0 && (
         <section aria-labelledby="subs-heading" className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
-            <h3 id="subs-heading" className="text-sm font-semibold">
+            <SectionHeading
+              id="subs-heading"
+              controls="subs-list"
+              open={subfoldersOpen}
+              onOpenChange={(o) => setSettings({ subfoldersOpen: o })}
+            >
               Subfolders <span className="text-muted-foreground font-normal">({subs.length})</span>
-            </h3>
+            </SectionHeading>
             {subKeys.length > 0 && (
               <label className="text-muted-foreground ml-auto flex items-center gap-1.5 text-xs">
                 <Checkbox
@@ -276,7 +283,7 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
               </label>
             )}
           </div>
-          <ul className="flex flex-col">
+          <ul id="subs-list" hidden={!subfoldersOpen} className="flex flex-col">
             {subs.map((c) => {
               const k = folderKey(m, c);
               const f = m.isGroup[c] ? undefined : flags[k];

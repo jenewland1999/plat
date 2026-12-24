@@ -10,6 +10,9 @@ export interface Settings {
   legendOpen: boolean;
   /** How Markdown files preview: formatted, or the source text. */
   markdownMode: "rendered" | "raw";
+  /** Whether the side panel shows its Subfolders and Files sections, or only their headings. */
+  subfoldersOpen: boolean;
+  filesOpen: boolean;
 }
 
 const KEY = "folder-map:settings";
@@ -19,6 +22,8 @@ const defaults: Settings = {
   sizeMode: "short",
   legendOpen: false,
   markdownMode: "rendered",
+  subfoldersOpen: true,
+  filesOpen: true,
 };
 
 let state: Settings = (() => {

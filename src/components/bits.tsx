@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatAbsolute, formatDate, formatSize, type DateMode, type SizeMode } from "@/lib/format";
 import type { Flag } from "@/lib/types";
-import { FlagIcon } from "lucide-react";
+import { ChevronRightIcon, FlagIcon } from "lucide-react";
+import { cn } from "cn";
 
 /** A date in the chosen style. Hover shows the other style. */
 export function DateText({ ms, mode }: { ms: number; mode: DateMode }) {
@@ -81,5 +82,41 @@ export function FlagHover({
         {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
       </TooltipContent>
     </Tooltip>
+  );
+}
+
+/** A side panel section heading that shows or hides the section below it. */
+export function SectionHeading({
+  id,
+  controls,
+  open,
+  onOpenChange,
+  children,
+}: {
+  id: string;
+  controls: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <h3 id={id} className="min-w-0 text-sm font-semibold">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={controls}
+        onClick={() => onOpenChange(!open)}
+        className="hover:bg-muted/60 focus-visible:ring-ring/50 -ml-1 flex items-center gap-1 rounded-md py-0.5 pr-1.5 pl-0.5 text-left outline-none focus-visible:ring-2"
+      >
+        <ChevronRightIcon
+          aria-hidden
+          className={cn(
+            "text-muted-foreground size-4 shrink-0 transition-transform motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
+        />
+        <span>{children}</span>
+      </button>
+    </h3>
   );
 }
