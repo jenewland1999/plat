@@ -24,12 +24,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { IconButton } from "@/components/keys";
-import { DateText, FlagHover, SectionHeading, SizeText } from "@/components/bits";
+import { DateText, FlagHover, NewChip, SectionHeading, SizeText } from "@/components/bits";
 import { FileIcon } from "@/components/file-icon";
 import { webUrl } from "@/lib/api";
 import type { DateMode, SizeMode } from "@/lib/format";
 import { extOf, fileKey, filePath, type Model } from "@/lib/model";
-import type { Flags, MapConfig } from "@/lib/types";
+import type { Flags, MapConfig, NewItems } from "@/lib/types";
 import { setSettings, useSettings } from "@/lib/settings";
 import { cn } from "cn";
 
@@ -41,6 +41,8 @@ interface Props {
   folder: number;
   fileHit?: number;
   flags: Flags;
+  newItems: NewItems;
+  onSeen: (key: string) => void;
   selection: Set<string>;
   dateMode: DateMode;
   sizeMode: SizeMode;
@@ -59,6 +61,8 @@ export function FileList({
   folder,
   fileHit,
   flags,
+  newItems,
+  onSeen,
   selection,
   dateMode,
   sizeMode,
@@ -174,6 +178,7 @@ export function FileList({
           {shown.map((j, n) => {
             const key = keys[n];
             const flag = flags[key];
+            const fresh = newItems[key];
             const path = filePath(m, j);
             const web = webUrl(config, path, false);
             const sel = selection.has(key);
@@ -188,7 +193,9 @@ export function FileList({
                     ? "bg-primary/8"
                     : flag
                       ? "bg-amber-500/8 hover:bg-amber-500/12 ring-1 ring-amber-500/20 ring-inset"
-                      : "hover:bg-muted/60",
+                      : fresh
+                        ? "bg-sky-500/8 hover:bg-sky-500/12 ring-1 ring-sky-500/25 ring-inset"
+                        : "hover:bg-muted/60",
                   j === fileHit && "ring-primary/60 ring-2",
                 )}
               >
@@ -199,13 +206,16 @@ export function FileList({
                 />
                 <FileIcon name={m.fName[j]} />
                 <div className="min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => onPreview(j, list)}
-                    className="block w-full truncate text-left text-sm hover:underline focus-visible:underline focus-visible:outline-none"
-                  >
-                    {m.fName[j]}
-                  </button>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onPreview(j, list)}
+                      className="block min-w-0 truncate text-left text-sm hover:underline focus-visible:underline focus-visible:outline-none"
+                    >
+                      {m.fName[j]}
+                    </button>
+                    {fresh && <NewChip item={fresh} name={m.fName[j]} onSeen={() => onSeen(key)} />}
+                  </div>
                   <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
                     <SizeText bytes={m.fSize[j]} mode={sizeMode} />
                     {m.fMtime[j] > 0 && (

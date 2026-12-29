@@ -3,6 +3,7 @@ import type {
   MapConfig,
   MapIcon,
   MapListItem,
+  NewItems,
   ScanResult,
   ScanStatus,
   ZipEntry,
@@ -63,6 +64,13 @@ export const api = {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ flags }),
+    }).then((r) => json<{ ok: true }>(r)),
+  newItems: (id: string) => fetch(`${base(id)}/new`).then((r) => json<{ items: NewItems }>(r)),
+  saveNewItems: (id: string, items: NewItems) =>
+    fetch(`${base(id)}/new`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ items }),
     }).then((r) => json<{ ok: true }>(r)),
   open: (id: string, path: string, reveal = false) =>
     fetch(`${base(id)}/open`, {

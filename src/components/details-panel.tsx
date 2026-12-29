@@ -10,6 +10,7 @@ import {
   FolderOpenIcon,
   GlobeIcon,
   PencilIcon,
+  SparklesIcon,
   Trash2Icon,
   UploadIcon,
   XIcon,
@@ -38,14 +39,21 @@ import {
 } from "@/components/ui/alert-dialog";
 import { IconButton, Keys } from "@/components/keys";
 import { PathText } from "@/components/path-text";
-import { DateText, FlagDetail, FlagHover, SectionHeading, SizeText } from "@/components/bits";
+import {
+  DateText,
+  FlagDetail,
+  FlagHover,
+  NewChip,
+  SectionHeading,
+  SizeText,
+} from "@/components/bits";
 import { FileList } from "@/components/file-list";
 import { FolderDescription } from "@/components/folder-description";
 import { webUrl } from "@/lib/api";
 import type { FlagStatus } from "@/lib/flags";
 import { plural, type DateMode, type SizeMode } from "@/lib/format";
 import { ancestors, folderKey, groupOf, type Model } from "@/lib/model";
-import type { Flags, MapConfig } from "@/lib/types";
+import type { Flags, MapConfig, NewItems } from "@/lib/types";
 import { setSettings, useSettings } from "@/lib/settings";
 import { cn } from "cn";
 
@@ -67,6 +75,11 @@ interface Props extends Common {
   panel: PanelState;
   selection: Set<string>;
   flagStatus: FlagStatus;
+  newItems: NewItems;
+  /** New items at or below each folder. */
+  newCount: Int32Array;
+  /** Marks keys as seen. A folder key also covers everything inside it. */
+  onSeen: (keys: string[]) => void;
   onToggle: (keys: string[], on: boolean) => void;
   onPreview: (j: number, list: number[]) => void;
   onOpen: (path: string, reveal?: boolean) => void;
@@ -123,6 +136,9 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
     onOpen,
     onCopy,
     onToggle,
+    newItems,
+    newCount,
+    onSeen,
   } = props;
   const { subfoldersOpen } = useSettings();
   const isGroup = !!m.isGroup[i];
@@ -214,6 +230,26 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
             <FlagIcon className="size-3.5 fill-current" /> Flagged
           </strong>
           <FlagDetail flag={flag} />
+        </div>
+      )}
+      {i > 0 && !isGroup && newCount[i] > 0 && (
+        <div className="flex items-start gap-2 rounded-lg border border-sky-500/40 bg-sky-500/8 p-3 shadow-[0_0_12px] shadow-sky-400/20">
+          <SparklesIcon className="mt-0.5 size-3.5 shrink-0 fill-sky-400 text-sky-600 dark:text-sky-300" />
+          <div className="min-w-0 flex-1 text-xs">
+            <strong className="font-semibold text-sky-800 dark:text-sky-300">
+              {newItems[fkey]
+                ? newCount[i] > 1
+                  ? `New folder, with ${plural(newCount[i] - 1, "new item")} inside`
+                  : "New folder"
+                : `${plural(newCount[i], "new item")} in here`}
+            </strong>
+            {newItems[fkey]?.note && (
+              <p className="text-muted-foreground mt-0.5">{newItems[fkey].note}</p>
+            )}
+          </div>
+          <Button variant="ghost" size="xs" onClick={() => onSeen([fkey])}>
+            Mark as seen
+          </Button>
         </div>
       )}
       <FolderDescription
@@ -323,19 +359,29 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
                       </p>
                     )}
                   </div>
-                  {f && (
-                    <FlagHover flag={f}>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Edit flag on ${m.name[c]}`}
-                        onClick={() => onFlag([k])}
-                        className="text-amber-600 dark:text-amber-400"
-                      >
-                        <FlagIcon className="fill-current" />
-                      </Button>
-                    </FlagHover>
-                  )}
+                  <div className="flex items-center gap-1">
+                    {!m.isGroup[c] && newCount[c] > 0 && (
+                      <NewChip
+                        item={newItems[k]}
+                        count={newItems[k] && newCount[c] === 1 ? undefined : newCount[c]}
+                        name={m.name[c]}
+                        onSeen={() => onSeen([k])}
+                      />
+                    )}
+                    {f && (
+                      <FlagHover flag={f}>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Edit flag on ${m.name[c]}`}
+                          onClick={() => onFlag([k])}
+                          className="text-amber-600 dark:text-amber-400"
+                        >
+                          <FlagIcon className="fill-current" />
+                        </Button>
+                      </FlagHover>
+                    )}
+                  </div>
                 </li>
               );
             })}
@@ -349,6 +395,8 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
         folder={i}
         fileHit={props.fileHit}
         flags={flags}
+        newItems={newItems}
+        onSeen={(k) => onSeen([k])}
         selection={selection}
         dateMode={dateMode}
         sizeMode={sizeMode}

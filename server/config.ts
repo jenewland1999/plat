@@ -56,6 +56,8 @@ export const ICONS_DIR = path.join(CONFIG_DIR, "icons");
 /** Removed map settings move here, so a removal can be undone by moving the file back. */
 const REMOVED_DIR = path.join(CONFIG_DIR, "removed");
 export const FLAGS_DIR = path.join(CONFIG_DIR, "flags");
+/** Items marked as new, such as files an agent has just filed. One JSON file per map. */
+export const NEW_DIR = path.join(CONFIG_DIR, "new");
 
 export const DEFAULT_IGNORE = [
   ".DS_Store",

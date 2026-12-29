@@ -14,6 +14,7 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
   ScanIcon,
+  SparklesIcon,
   XIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ import { PreviewDialog, type PreviewState } from "@/components/preview/preview-d
 import { DateText } from "@/components/bits";
 import { api } from "@/lib/api";
 import { applyFlag, flagsText, parseFlagsImport, useFlags } from "@/lib/flags";
+import { useNewItems } from "@/lib/new-items";
 import { plural } from "@/lib/format";
 import { isTyping, overlayOpen } from "@/lib/hotkeys";
 import { ancestors, buildModel, folderKey, type Model } from "@/lib/model";
@@ -127,6 +129,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
     update: updateFlags,
     replace: replaceFlags,
   } = useFlags(config.id);
+  const { items: newItems, dismiss: dismissNew, clear: clearNew } = useNewItems(config.id);
 
   const bump = () => setVersion((v) => v + 1);
   useEffect(() => {
@@ -147,6 +150,29 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
     (i: number) => i > 0 && !m.isGroup[i] && !!flags[folderKey(m, i)],
     [flags, m],
   );
+
+  // New items count towards their folder and every folder above it, like flags.
+  const newCount = useMemo(() => {
+    const c = new Int32Array(m.N);
+    for (const k of Object.keys(newItems)) {
+      let i = k.startsWith("d:") ? m.pathIdx.get(k.slice(2)) : m.fFolder[m.fileByKey.get(k) ?? -1];
+      for (; i !== undefined && i > 0; i = m.parent[i]) c[i]++;
+    }
+    return c;
+  }, [newItems, m]);
+  const selfNew = useCallback(
+    (i: number) => i > 0 && !m.isGroup[i] && !!newItems[folderKey(m, i)],
+    [newItems, m],
+  );
+  // The new items on the map, in path order, so "next" walks through them.
+  const newList = useMemo(
+    () =>
+      Object.keys(newItems)
+        .filter((k) => (k.startsWith("d:") ? m.pathIdx.has(k.slice(2)) : m.fileByKey.has(k)))
+        .sort((a, b) => a.slice(2).localeCompare(b.slice(2), "en-GB", { numeric: true })),
+    [newItems, m],
+  );
+  const newPos = useRef(-1);
 
   const activate = useCallback(
     (i: number, deep: boolean) => {
@@ -243,6 +269,17 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
   };
 
   const nFlags = Object.keys(flags).length;
+  const nNew = newList.length;
+  const nextNew = () => {
+    if (!nNew) return;
+    newPos.current = (newPos.current + 1) % nNew;
+    const k = newList[newPos.current];
+    if (k.startsWith("d:")) reveal(m.pathIdx.get(k.slice(2))!);
+    else {
+      const j = m.fileByKey.get(k)!;
+      reveal(m.fFolder[j], j);
+    }
+  };
   const toggleFlags = () => setPanel((p) => (p?.kind === "flags" ? null : { kind: "flags" }));
 
   // Global shortcuts. Dialogs and menus handle their own keys.
@@ -406,6 +443,35 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
+          {nNew > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton label={`New (${nNew})`} size="sm" className="gap-1.5 px-2">
+                  <SparklesIcon className="fill-sky-400 text-sky-500" />
+                  <span
+                    aria-hidden
+                    className="rounded-full bg-sky-500/15 px-1.5 text-[11px] leading-4.5 font-semibold text-sky-700 tabular-nums dark:text-sky-300"
+                  >
+                    {nNew > 999 ? "999+" : nNew}
+                  </span>
+                </IconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>{plural(nNew, "new item")}</DropdownMenuLabel>
+                <DropdownMenuItem onSelect={nextNew}>
+                  <SparklesIcon /> Go to the next new item
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() =>
+                    void clearNew().then(() => toast.success("Marked everything as seen"))
+                  }
+                >
+                  <XIcon /> Mark all as seen
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <IconButton
             label={nFlags ? `Flags (${nFlags})` : "Flags"}
             keys="shift+f"
@@ -469,6 +535,8 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
           selected={selected}
           flagCount={flagCount}
           selfFlagged={selfFlagged}
+          newCount={newCount}
+          selfNew={selfNew}
           sizeMode={settings.sizeMode}
           insetLeft={insetLeft}
           insetRight={insetRight}
@@ -532,6 +600,9 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
             config={config}
             flags={flags}
             flagStatus={flagStatus}
+            newItems={newItems}
+            newCount={newCount}
+            onSeen={(keys) => void dismissNew(keys)}
             selection={selection}
             dateMode={settings.dateMode}
             sizeMode={settings.sizeMode}

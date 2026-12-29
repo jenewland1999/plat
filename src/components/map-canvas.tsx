@@ -48,6 +48,9 @@ interface Props {
   selected: number;
   flagCount: Int32Array;
   selfFlagged: (i: number) => boolean;
+  /** New items at or below each folder. */
+  newCount: Int32Array;
+  selfNew: (i: number) => boolean;
   sizeMode: SizeMode;
   insetLeft: number;
   insetRight: number;
@@ -97,6 +100,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     selected,
     flagCount,
     selfFlagged,
+    newCount,
+    selfNew,
     sizeMode,
     insetLeft,
     insetRight,
@@ -475,6 +480,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
             selected={i === selected}
             flags={flagCount[i]}
             self={selfFlagged(i)}
+            fresh={newCount[i]}
+            selfFresh={selfNew(i)}
             sizeMode={sizeMode}
             onKey={activateStable}
             clipId={clipId}
@@ -494,6 +501,10 @@ interface NodeProps {
   selected: boolean;
   flags: number;
   self: boolean;
+  /** New items at or below this folder. */
+  fresh: number;
+  /** This folder itself is new. */
+  selfFresh: boolean;
   sizeMode: SizeMode;
   onKey: (i: number, deep: boolean) => void;
   /** Clips the colour bars to the box's rounded corners. */
@@ -509,6 +520,8 @@ const Node = memo(function Node({
   selected,
   flags,
   self,
+  fresh,
+  selfFresh,
   sizeMode,
   onKey,
   clipId,
@@ -527,14 +540,16 @@ const Node = memo(function Node({
   const wf = files
     ? Math.max(4, (NODEW - 8) * (Math.log(files + 1) / Math.log(m.maxAreaFiles + 1)))
     : 0;
-  const maxName = NODEW - 27 - (hasKids ? 8 : 0) - (flags ? 34 : 0);
+  const maxName = NODEW - 27 - (hasKids ? 8 : 0) - (flags ? 34 : 0) - (fresh ? 34 : 0);
+  const badgeX = NODEW - (hasKids ? 16 : 10);
+  const flagW = flags ? String(flags).length * 7 + 18 : 0;
   return (
     <g
       data-i={i}
       transform={`translate(${x},${y - NODEH / 2})`}
       tabIndex={0}
       role="button"
-      aria-label={`${m.name[i]}, ${meta}${hasKids ? (expanded ? ", expanded" : ", collapsed") : ""}${flags ? `, ${flags} flagged` : ""}`}
+      aria-label={`${m.name[i]}, ${meta}${hasKids ? (expanded ? ", expanded" : ", collapsed") : ""}${flags ? `, ${flags} flagged` : ""}${fresh ? `, ${fresh} new` : ""}`}
       aria-expanded={hasKids ? expanded : undefined}
       className={`node group cursor-pointer outline-none ${faded || group ? "opacity-55" : ""}`}
       onKeyDown={(e) => {
@@ -544,6 +559,21 @@ const Node = memo(function Node({
         }
       }}
     >
+      {fresh > 0 && (
+        // A soft glow behind the box. Stronger when the folder itself is new.
+        <rect
+          aria-hidden
+          x={-2}
+          y={-2}
+          width={NODEW + 4}
+          height={NODEH + 4}
+          rx={NODER + 2}
+          className="fill-none stroke-sky-400 dark:stroke-sky-500"
+          strokeWidth={selfFresh ? 6 : 4}
+          opacity={selfFresh ? 0.75 : 0.45}
+          style={{ filter: "blur(4px)" }}
+        />
+      )}
       <rect width={NODEW} height={NODEH} rx={NODER} className="fill-card" />
       <g clipPath={`url(#${clipId})`}>
         <rect width={5} height={NODEH} fill={accent} />
@@ -554,8 +584,8 @@ const Node = memo(function Node({
         width={NODEW}
         height={NODEH}
         rx={NODER}
-        className={`box fill-none transition-[stroke] duration-150 ${selected ? "stroke-primary" : self ? "stroke-amber-500" : "stroke-border group-hover:stroke-ring"} group-focus-visible:stroke-ring`}
-        strokeWidth={selected ? 2.5 : self ? 2 : 1}
+        className={`box fill-none transition-[stroke] duration-150 ${selected ? "stroke-primary" : self ? "stroke-amber-500" : selfFresh ? "stroke-sky-500" : "stroke-border group-hover:stroke-ring"} group-focus-visible:stroke-ring`}
+        strokeWidth={selected ? 2.5 : self || selfFresh ? 2 : 1}
         strokeDasharray={faded || group ? "5 3" : undefined}
       />
       <text
@@ -574,12 +604,22 @@ const Node = memo(function Node({
       </text>
       {flags > 0 && (
         <text
-          x={NODEW - (hasKids ? 16 : 10)}
+          x={badgeX}
           y={17}
           textAnchor="end"
           className="fill-amber-600 text-[11px] font-bold dark:fill-amber-400"
         >
           ⚑ {flags}
+        </text>
+      )}
+      {fresh > 0 && (
+        <text
+          x={badgeX - flagW}
+          y={17}
+          textAnchor="end"
+          className="fill-sky-600 text-[11px] font-bold dark:fill-sky-400"
+        >
+          ✦ {fresh}
         </text>
       )}
       {hasKids && (

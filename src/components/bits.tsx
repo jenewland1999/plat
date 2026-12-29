@@ -1,9 +1,50 @@
 import type { ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatAbsolute, formatDate, formatSize, type DateMode, type SizeMode } from "@/lib/format";
-import type { Flag } from "@/lib/types";
-import { ChevronRightIcon, FlagIcon } from "lucide-react";
+import type { Flag, NewItem } from "@/lib/types";
+import { ChevronRightIcon, FlagIcon, SparklesIcon } from "lucide-react";
 import { cn } from "cn";
+
+/**
+ * Marks something new. Shows a count when new items sit inside a folder.
+ * Clicking it marks them as seen.
+ */
+export function NewChip({
+  item,
+  count,
+  name,
+  onSeen,
+}: {
+  item?: NewItem;
+  count?: number;
+  name: string;
+  onSeen: () => void;
+}) {
+  const tip = [
+    item?.note,
+    count ? `${count} new inside` : "",
+    item ? `Marked ${formatDate(item.t, "relative")}` : "",
+    "Click to mark as seen",
+  ]
+    .filter(Boolean)
+    .join(". ");
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onSeen}
+          aria-label={`Mark ${name} as seen`}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-500/12 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-sky-700 shadow-[0_0_8px] shadow-sky-400/40 hover:bg-sky-500/20 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none dark:text-sky-300"
+        >
+          <SparklesIcon className="size-3 fill-current" />
+          {count ? count : "New"}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{tip}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** A date in the chosen style. Hover shows the other style. */
 export function DateText({ ms, mode }: { ms: number; mode: DateMode }) {

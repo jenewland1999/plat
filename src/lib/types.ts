@@ -72,6 +72,17 @@ export interface Flag {
 
 export type Flags = Record<string, Flag>;
 
+/** An item marked as new, such as a file an agent has just filed. */
+export interface NewItem {
+  /** When it was marked, in ms. */
+  t: number;
+  /** A short reason, such as "Moved from Legacy". */
+  note?: string;
+}
+
+/** Keyed like flags: "d:" + folder path or "f:" + file path. */
+export type NewItems = Record<string, NewItem>;
+
 export interface ZipEntry {
   name: string;
   size: number;

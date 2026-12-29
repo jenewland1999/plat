@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import {
   FLAGS_DIR,
   ICONS_DIR,
+  NEW_DIR,
   cleanIcon,
   ensureMapForPath,
   getMap,
@@ -360,6 +361,20 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
           const b = (await body(req)) as { flags?: Record<string, unknown> };
           if (!b.flags || typeof b.flags !== "object") throw new HttpError(400, "Missing flags");
           await writeJsonAtomic(file, { flags: b.flags, updatedAt: new Date().toISOString() });
+          return send(res, 200, { ok: true });
+        }
+        break;
+      }
+      case "new": {
+        const file = path.join(NEW_DIR, `${config.id}.json`);
+        if (req.method === "GET") {
+          const data = await readFile(file, "utf8").then(JSON.parse, () => ({ items: {} }));
+          return send(res, 200, data);
+        }
+        if (req.method === "PUT") {
+          const b = (await body(req)) as { items?: Record<string, unknown> };
+          if (!b.items || typeof b.items !== "object") throw new HttpError(400, "Missing items");
+          await writeJsonAtomic(file, { items: b.items, updatedAt: new Date().toISOString() });
           return send(res, 200, { ok: true });
         }
         break;
