@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      matrix:
+        include:
+          # macOS builds are signed with an ad hoc signature, which Apple silicon needs.
+          - os: macos-latest
+            targets: --target bun-darwin-arm64 --target bun-darwin-x64
+          - os: ubuntu-latest
+            targets: --target bun-linux-x64 --target bun-linux-arm64 --target bun-windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: pnpm install --frozen-lockfile
+      - run: bun scripts/build-binary.ts ${{ matrix.targets }}
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p out
+          cd release
+          for f in plat-*; do
+            name="${f%.exe}"
+            mkdir -p "pkg/$name"
+            if [[ "$f" == *.exe ]]; then
+              cp "$f" "pkg/$name/plat.exe"
+              (cd "pkg/$name" && zip -9 "../../../out/$name.zip" plat.exe)
+            else
+              cp "$f" "pkg/$name/plat"
+              tar -czf "../out/$name.tar.gz" -C "pkg/$name" plat
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plat-${{ matrix.os }}
+          path: out/*
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum * > SHA256SUMS.txt
+          gh release create "${{ github.ref_name }}" * \
+            --repo "${{ github.repository }}" \
+            --title "Plat ${{ github.ref_name }}" \
+            --generate-notes
