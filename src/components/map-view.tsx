@@ -129,7 +129,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
     update: updateFlags,
     replace: replaceFlags,
   } = useFlags(config.id);
-  const { items: newItems, dismiss: dismissNew, clear: clearNew } = useNewItems(config.id);
+  const { items: newItems, dismiss: dismissNew } = useNewItems(config.id);
 
   const bump = () => setVersion((v) => v + 1);
   useEffect(() => {
@@ -164,15 +164,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
     (i: number) => i > 0 && !m.isGroup[i] && !!newItems[folderKey(m, i)],
     [newItems, m],
   );
-  // The new items on the map, in path order, so "next" walks through them.
-  const newList = useMemo(
-    () =>
-      Object.keys(newItems)
-        .filter((k) => (k.startsWith("d:") ? m.pathIdx.has(k.slice(2)) : m.fileByKey.has(k)))
-        .sort((a, b) => a.slice(2).localeCompare(b.slice(2), "en-GB", { numeric: true })),
-    [newItems, m],
-  );
-  const newPos = useRef(-1);
+  const newCountAll = Object.keys(newItems).length;
 
   const activate = useCallback(
     (i: number, deep: boolean) => {
@@ -196,6 +188,18 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
       bump();
       setSelected(i);
       setPanel({ kind: "folder", i, fileHit });
+      centre(i, false);
+      window.setTimeout(() => canvas.current?.flash(i), 260);
+    },
+    [m],
+  );
+
+  // Like reveal, but the current panel stays open, so a list can be worked through.
+  const locate = useCallback(
+    (i: number) => {
+      for (const a of ancestors(m, i)) expanded.current[a] = 1;
+      bump();
+      setSelected(i);
       centre(i, false);
       window.setTimeout(() => canvas.current?.flash(i), 260);
     },
@@ -269,17 +273,8 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
   };
 
   const nFlags = Object.keys(flags).length;
-  const nNew = newList.length;
-  const nextNew = () => {
-    if (!nNew) return;
-    newPos.current = (newPos.current + 1) % nNew;
-    const k = newList[newPos.current];
-    if (k.startsWith("d:")) reveal(m.pathIdx.get(k.slice(2))!);
-    else {
-      const j = m.fileByKey.get(k)!;
-      reveal(m.fFolder[j], j);
-    }
-  };
+  const nNew = newCountAll;
+  const toggleNew = () => setPanel((p) => (p?.kind === "new" ? null : { kind: "new" }));
   const toggleFlags = () => setPanel((p) => (p?.kind === "flags" ? null : { kind: "flags" }));
 
   // Global shortcuts. Dialogs and menus handle their own keys.
@@ -317,6 +312,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
       if (lower === "e") return run(expandAll);
       if (lower === "c") return run(collapseAll);
       if (lower === "f") return run(toggleFlags);
+      if (lower === "n") return run(toggleNew);
       if (lower === "r") return run(() => void rescan());
       return;
     }
@@ -443,34 +439,25 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          {nNew > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <IconButton label={`New (${nNew})`} size="sm" className="gap-1.5 px-2">
-                  <SparklesIcon className="fill-sky-400 text-sky-500" />
-                  <span
-                    aria-hidden
-                    className="rounded-full bg-sky-500/15 px-1.5 text-[11px] leading-4.5 font-semibold text-sky-700 tabular-nums dark:text-sky-300"
-                  >
-                    {nNew > 999 ? "999+" : nNew}
-                  </span>
-                </IconButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>{plural(nNew, "new item")}</DropdownMenuLabel>
-                <DropdownMenuItem onSelect={nextNew}>
-                  <SparklesIcon /> Go to the next new item
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onSelect={() =>
-                    void clearNew().then(() => toast.success("Marked everything as seen"))
-                  }
+          {(nNew > 0 || panel?.kind === "new") && (
+            <IconButton
+              label={nNew ? `New (${nNew})` : "New"}
+              keys="shift+n"
+              onClick={toggleNew}
+              aria-pressed={panel?.kind === "new"}
+              size={nNew ? "sm" : "icon-sm"}
+              className={nNew ? "gap-1.5 px-2" : undefined}
+            >
+              <SparklesIcon className={nNew ? "fill-sky-400 text-sky-500" : ""} />
+              {nNew > 0 && (
+                <span
+                  aria-hidden
+                  className="rounded-full bg-sky-500/15 px-1.5 text-[11px] leading-4.5 font-semibold text-sky-700 tabular-nums dark:text-sky-300"
                 >
-                  <XIcon /> Mark all as seen
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  {nNew > 999 ? "999+" : nNew}
+                </span>
+              )}
+            </IconButton>
           )}
           <IconButton
             label={nFlags ? `Flags (${nFlags})` : "Flags"}
@@ -603,6 +590,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
             newItems={newItems}
             newCount={newCount}
             onSeen={(keys) => void dismissNew(keys)}
+            onLocate={locate}
             selection={selection}
             dateMode={settings.dateMode}
             sizeMode={settings.sizeMode}

@@ -46,6 +46,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
     title: "Display",
     items: [
       ["shift+f", "Show flags"],
+      ["shift+n", "Show new items"],
       ["d", "Switch between relative and exact dates"],
       ["s", "Switch between short and exact sizes"],
       ["t", "Change the theme"],

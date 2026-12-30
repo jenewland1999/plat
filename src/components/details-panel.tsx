@@ -1,10 +1,12 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import {
+  CheckIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
   ClipboardCopyIcon,
   CopyIcon,
   EllipsisIcon,
+  EyeIcon,
   FileQuestionIcon,
   FlagIcon,
   FolderOpenIcon,
@@ -57,7 +59,10 @@ import type { Flags, MapConfig, NewItems } from "@/lib/types";
 import { setSettings, useSettings } from "@/lib/settings";
 import { cn } from "cn";
 
-export type PanelState = { kind: "folder"; i: number; fileHit?: number } | { kind: "flags" };
+export type PanelState =
+  | { kind: "folder"; i: number; fileHit?: number }
+  | { kind: "flags" }
+  | { kind: "new" };
 
 interface Common {
   model: Model;
@@ -89,6 +94,8 @@ interface Props extends Common {
   onImportFlags: (file: File) => void;
   onExportFlags: () => void;
   onCopyFlags: () => void;
+  /** Shows an item on the map without leaving the current panel. */
+  onLocate: (i: number, fileHit?: number) => void;
   /** Bumped by the keyboard shortcut to edit the open folder's description. */
   describeSeq: number;
 }
@@ -98,10 +105,16 @@ export const PANEL_WIDTH = 440;
 export function DetailsPanel(props: Props) {
   const { panel, model: m, onClose } = props;
   const title =
-    panel.kind === "flags" ? `Flags (${Object.keys(props.flags).length})` : m.name[panel.i];
+    panel.kind === "flags"
+      ? `Flags (${Object.keys(props.flags).length})`
+      : panel.kind === "new"
+        ? `New (${Object.keys(props.newItems).length})`
+        : m.name[panel.i];
   return (
     <aside
-      aria-label={panel.kind === "flags" ? "Flags" : "Folder details"}
+      aria-label={
+        panel.kind === "flags" ? "Flags" : panel.kind === "new" ? "New items" : "Folder details"
+      }
       className="bg-background/95 supports-backdrop-filter:bg-background/85 absolute top-0 right-0 bottom-0 z-20 flex w-full max-w-[440px] flex-col border-l shadow-xl backdrop-blur-md animate-in slide-in-from-right-4 fade-in-0 duration-150"
     >
       <header className="flex items-center gap-2 border-b px-4 py-2.5">
@@ -113,6 +126,8 @@ export function DetailsPanel(props: Props) {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {panel.kind === "flags" ? (
           <FlagsList {...props} />
+        ) : panel.kind === "new" ? (
+          <NewList {...props} />
         ) : (
           <FolderDetails key={panel.i} {...props} i={panel.i} fileHit={panel.fileHit} />
         )}
@@ -645,6 +660,168 @@ function FlagsList(props: Props) {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** Everything marked as new, grouped by area, to step through and mark as seen one by one. */
+function NewList(props: Props) {
+  const {
+    model: m,
+    config,
+    flags,
+    newItems,
+    newCount,
+    onSeen,
+    onFlag,
+    onLocate,
+    onReveal,
+    onPreview,
+  } = props;
+  const [active, setActive] = useState<string | null>(null);
+  const keys = Object.keys(newItems).sort((a, b) =>
+    a.slice(2).localeCompare(b.slice(2), "en-GB", { numeric: true }),
+  );
+  // Previewing a file steps through the other new files with the arrow keys.
+  const files = keys.flatMap((k) => {
+    const j = m.fileByKey.get(k);
+    return j === undefined ? [] : [j];
+  });
+  const groups = new Map<string, string[]>();
+  for (const k of keys) {
+    const area = k.slice(2).split("/")[0];
+    groups.set(area, [...(groups.get(area) ?? []), k]);
+  }
+
+  const locate = (k: string) => {
+    setActive(k);
+    if (k.startsWith("d:")) {
+      const i = m.pathIdx.get(k.slice(2));
+      if (i !== undefined) onLocate(i);
+    } else {
+      const j = m.fileByKey.get(k);
+      if (j !== undefined) onLocate(m.fFolder[j], j);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-muted-foreground text-sm">
+        Things added or moved recently. Click one to find it on the map, then mark it as seen when
+        you've checked it.
+      </p>
+      <div className="flex items-center gap-1.5">
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button size="sm" variant="outline" disabled={!keys.length}>
+              <CheckIcon /> Mark all as seen
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Mark all {keys.length} items as seen?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Their markers disappear from the map. This can't be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={() => onSeen(keys)}>Mark all as seen</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+      {!keys.length && (
+        <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+          Nothing new. You've seen everything.
+        </p>
+      )}
+      {[...groups].map(([area, ks]) => (
+        <section key={area} aria-label={area} className="flex flex-col gap-1.5">
+          <h3 className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold">
+            {area} <span className="font-normal">({ks.length})</span>
+          </h3>
+          <ul className="flex flex-col gap-1.5">
+            {ks.map((k) => {
+              const p = k.slice(2);
+              const name = p.slice(p.lastIndexOf("/") + 1);
+              const parent = p.slice(0, Math.max(0, p.lastIndexOf("/")));
+              const isDir = k.startsWith("d:");
+              const i = isDir ? m.pathIdx.get(p) : undefined;
+              const j = isDir ? undefined : m.fileByKey.get(k);
+              const exists = isDir ? i !== undefined : j !== undefined;
+              const flag = flags[k];
+              const inside = i !== undefined ? newCount[i] - 1 : 0;
+              return (
+                <li
+                  key={k}
+                  className={cn(
+                    "flex flex-col gap-1 rounded-lg border p-2.5",
+                    k === active && "border-sky-500/60 bg-sky-500/8",
+                  )}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground text-[10px] font-semibold tracking-wide uppercase">
+                      {isDir ? "Folder" : "File"}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!exists}
+                      onClick={() => locate(k)}
+                      className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline focus-visible:underline focus-visible:outline-none disabled:no-underline"
+                    >
+                      {name}
+                    </button>
+                    {!exists && (
+                      <span className="text-muted-foreground text-xs">Not in this map</span>
+                    )}
+                    {j !== undefined && (
+                      <IconButton
+                        label="Preview"
+                        side="left"
+                        onClick={() => (setActive(k), onPreview(j, files))}
+                      >
+                        <EyeIcon />
+                      </IconButton>
+                    )}
+                    {i !== undefined && (
+                      <IconButton label="Open folder" side="left" onClick={() => onReveal(i)}>
+                        <FolderOpenIcon />
+                      </IconButton>
+                    )}
+                    {exists && (
+                      <IconButton
+                        label={flag ? "Edit flag" : "Flag"}
+                        side="left"
+                        onClick={() => (setActive(k), onFlag([k]))}
+                        className={flag ? "text-amber-600 dark:text-amber-400" : undefined}
+                      >
+                        <FlagIcon className={flag ? "fill-current" : undefined} />
+                      </IconButton>
+                    )}
+                    <IconButton
+                      label={inside > 0 ? `Mark as seen, with ${inside} inside` : "Mark as seen"}
+                      side="left"
+                      onClick={() => onSeen([k])}
+                    >
+                      <CheckIcon />
+                    </IconButton>
+                  </div>
+                  {parent && (
+                    <PathText
+                      path={`${config.title}/${parent}`}
+                      className="text-muted-foreground font-mono text-xs"
+                    />
+                  )}
+                  {newItems[k].note && (
+                    <p className="text-muted-foreground text-xs">{newItems[k].note}</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
