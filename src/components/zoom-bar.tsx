@@ -9,8 +9,6 @@ const GAP = 12;
 const LEGEND_BUTTON = 52;
 /** Room for the status line in the bottom-left corner. */
 const STATUS = 40;
-/** Room for the selection bar at the bottom centre. */
-const SELECTION_BAR = 60;
 
 /**
  * Zoom controls that float over the map. They keep clear of the legend, the side panel,
@@ -20,7 +18,7 @@ export function ZoomBar({
   position,
   insetLeft,
   insetRight,
-  selecting,
+  selectionTop,
   onZoomIn,
   onZoomOut,
   onFit,
@@ -32,8 +30,8 @@ export function ZoomBar({
   insetLeft: number;
   /** Width taken by the side panel on the right, or 0. */
   insetRight: number;
-  /** The selection bar is showing at the bottom centre. */
-  selecting: boolean;
+  /** How far the top of the selection bar is from the bottom of the map, or 0 when hidden. */
+  selectionTop: number;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFit: () => void;
@@ -63,7 +61,7 @@ export function ZoomBar({
   else if (position.startsWith("n")) style.top = GAP;
   // The status line can be wider than the open legend, so stay above it either way.
   if (position === "sw") style.bottom = STATUS;
-  else if (position === "s") style.bottom = selecting ? SELECTION_BAR + GAP : GAP;
+  else if (position === "s") style.bottom = selectionTop ? selectionTop + GAP : GAP;
   else if (position === "se") style.bottom = GAP;
 
   const side = position.includes("w")

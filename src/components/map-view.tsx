@@ -1,4 +1,13 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 import {
   ChevronsDownUpIcon,
@@ -94,6 +103,9 @@ interface Props {
   hasUpdate: boolean;
 }
 
+/** Space between the selection bar and the edge of the map or the status line. */
+const BAR_GAP = 16;
+
 export const MapView = memo(function MapView({ config, scan, brand, isActive, hasUpdate }: Props) {
   const settings = useSettings();
   const m = useMemo(() => buildModel(config, scan), [config, scan]);
@@ -119,6 +131,33 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
   const [help, setHelp] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mapSettingsOpen, setMapSettingsOpen] = useState(false);
+
+  // The selection bar sits at the bottom centre. When the map is too narrow for it to clear
+  // the status line in the bottom-left corner, it moves up above the status line.
+  const paneRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barBottom, setBarBottom] = useState(BAR_GAP);
+  const [barHeight, setBarHeight] = useState(0);
+  const selecting = selection.size > 0;
+  useLayoutEffect(() => {
+    const pane = paneRef.current;
+    const footer = footerRef.current;
+    const bar = barRef.current;
+    if (!selecting || !pane || !footer || !bar) return;
+    const measure = () => {
+      const p = pane.getBoundingClientRect();
+      const f = footer.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      const barLeft = p.left + (p.width - b.width) / 2;
+      setBarHeight(b.height);
+      setBarBottom(barLeft < f.right + BAR_GAP ? p.bottom - f.top + BAR_GAP / 2 : BAR_GAP);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    for (const el of [pane, footer, bar]) ro.observe(el);
+    return () => ro.disconnect();
+  }, [selecting]);
   const topNames = useMemo(() => scan.folders.filter((f) => f[1] === 0).map((f) => f[0]), [scan]);
   const zoomLevel = useRef(1);
   const zoomListeners = useRef(new Set<(k: number) => void>());
@@ -477,7 +516,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
           }}
         >
           <ResizablePanel id="map" minSize={320}>
-            <div className="relative size-full overflow-hidden">
+            <div ref={paneRef} className="relative size-full overflow-hidden">
               <MapCanvas
                 ref={canvas}
                 model={m}
@@ -511,14 +550,17 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
                 position={settings.zoomBarPosition}
                 insetLeft={insetLeft}
                 insetRight={insetRight}
-                selecting={selection.size > 0}
+                selectionTop={selecting ? barBottom + barHeight : 0}
                 onZoomIn={() => canvas.current?.zoomBy(1.25)}
                 onZoomOut={() => canvas.current?.zoomBy(0.8)}
                 onFit={() => canvas.current?.fit()}
                 onReset={() => canvas.current?.zoomTo(1)}
                 subscribe={subscribeZoom}
               />
-              <footer className="text-muted-foreground bg-background/80 pointer-events-none absolute bottom-2 left-3 z-0 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs backdrop-blur-sm">
+              <footer
+                ref={footerRef}
+                className="text-muted-foreground bg-background/80 pointer-events-none absolute bottom-2 left-3 z-0 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs backdrop-blur-sm"
+              >
                 <MapIcon className="size-3" />
                 <span>
                   {plural(totalFolders, "folder")} · {plural(m.fName.length, "file")}
@@ -538,9 +580,11 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
               </footer>
               {selection.size > 0 && (
                 <div
+                  ref={barRef}
                   role="region"
                   aria-label="Selection"
-                  className="bg-popover absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-xl border py-1.5 pr-1.5 pl-3 shadow-lg"
+                  style={{ bottom: barBottom }}
+                  className="bg-popover absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-xl border py-1.5 pr-1.5 pl-3 shadow-lg"
                 >
                   <span className="text-sm font-medium tabular-nums" aria-live="polite">
                     {selection.size} selected
