@@ -31,7 +31,7 @@ export const ZOOM_BAR_POSITIONS: { value: ZoomBarPosition; label: string }[] = [
   { value: "w", label: "Left" },
 ];
 
-const KEY = "folder-map:settings";
+const KEY = "plat:settings";
 const defaults: Settings = {
   theme: "system",
   dateMode: "relative",

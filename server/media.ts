@@ -1,10 +1,9 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, open, stat, rename, rm } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
-
-const CACHE = path.join(homedir(), "Library", "Caches", "folder-map");
+import { CACHE_DIR as CACHE, IS_MAC, isOnlineOnly } from "./platform.ts";
 
 export interface ProbeInfo {
   duration?: number;
@@ -87,7 +86,7 @@ export async function remuxToCache(file: string, info: ProbeInfo): Promise<strin
   if (running) return running;
   const job = (async () => {
     await mkdir(path.dirname(out), { recursive: true });
-    const tmp = path.join(tmpdir(), `folder-map-${process.pid}-${Date.now()}.mp4`);
+    const tmp = path.join(tmpdir(), `plat-${process.pid}-${Date.now()}.mp4`);
     const audio = info.audio
       ? COPY_AUDIO.has(info.audio)
         ? ["-c:a", "copy"]
@@ -166,6 +165,7 @@ export function transcodeStream(file: string, start: number) {
 
 /** Renders a Quick Look thumbnail PNG (macOS). Works for most document and image types. */
 export async function quickLook(file: string, sizePx = 1600): Promise<string> {
+  if (!IS_MAC) throw new Error("Quick Look is only available on macOS.");
   const st = await stat(file);
   const dir = path.join(CACHE, "quicklook", cacheKey(file, st.size, st.mtimeMs));
   const out = path.join(dir, `${path.basename(file)}.png`);
@@ -188,8 +188,10 @@ export async function quickLook(file: string, sizePx = 1600): Promise<string> {
 export interface SniffInfo {
   /** The macOS type identifier, such as "com.microsoft.word.doc". */
   uti: string;
-  /** macOS doesn't know this type, so Quick Look can't render it. */
+  /** macOS doesn't know this type, so Quick Look can't render it. Always true on other systems. */
   unknownType: boolean;
+  /** Quick Look can be tried. Only on macOS. */
+  quickLook: boolean;
   /** The file is in the cloud only. Its content wasn't read, so `text` is null. */
   online: boolean;
   /** The start of the file looks like text. */
@@ -223,12 +225,11 @@ function looksLikeText(buf: Buffer) {
  * Online-only files aren't read, because reading them downloads them.
  */
 export async function sniff(file: string): Promise<SniffInfo> {
-  const [meta, flags] = await Promise.all([
-    run("mdls", ["-raw", "-name", "kMDItemContentType", file], 5_000),
-    run("stat", ["-f", "%Sf", file], 5_000),
-  ]);
-  const uti = meta.code === 0 && meta.stdout !== "(null)" ? meta.stdout.trim() : "";
-  const online = flags.stdout.includes("dataless");
+  const meta = IS_MAC
+    ? await run("mdls", ["-raw", "-name", "kMDItemContentType", file], 5_000)
+    : undefined;
+  const uti = meta?.code === 0 && meta.stdout !== "(null)" ? meta.stdout.trim() : "";
+  const online = isOnlineOnly(await stat(file));
   let text: boolean | null = null;
   if (!online) {
     const fh = await open(file, "r");
@@ -240,5 +241,5 @@ export async function sniff(file: string): Promise<SniffInfo> {
       await fh.close();
     }
   }
-  return { uti, unknownType: !uti || uti.startsWith("dyn."), online, text };
+  return { uti, unknownType: !uti || uti.startsWith("dyn."), quickLook: IS_MAC, online, text };
 }

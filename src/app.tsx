@@ -35,7 +35,7 @@ import { ScanCard, ScanLoader } from "@/components/scan-loader";
 import { dismissFinished, load, prepare, refreshList, useMaps, warmUp } from "@/lib/maps-store";
 import { plural } from "@/lib/format";
 
-const LAST = "folder-map:last-map";
+const LAST = "plat:last-map";
 
 function setUrl(id: string) {
   const u = new URL(location.href);
@@ -162,7 +162,7 @@ export default function App() {
 
   useEffect(() => {
     const t = store.maps.find((m) => m.id === onScreen)?.title;
-    document.title = t ?? "Folder map";
+    document.title = t ? `${t} · Plat` : "Plat";
   }, [onScreen, store.maps]);
 
   // Loaded maps mount hidden while the browser is idle, so even the first switch is instant.

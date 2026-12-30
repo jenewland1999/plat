@@ -3,7 +3,6 @@ import { readdir, readFile, realpath, rm, stat, writeFile, mkdir } from "node:fs
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import {
   FLAGS_DIR,
   ICONS_DIR,
@@ -24,7 +23,9 @@ import { probe, quickLook, remuxToCache, sniff, transcodeStream } from "./media.
 import { cachedScan, forgetScan, scan, scanStatus, startScan } from "./scan.ts";
 import { listZip, openZipEntry, readZipTexts } from "./zip.ts";
 import { familiesInXml, fontBytes, fontsFor } from "./fonts.ts";
-import { renderToSvg } from "./vendor/excalidraw-export/src/renderer.js";
+import { FolderPickerError, openInApp, pickFolder, reveal } from "./platform.ts";
+import { embedded } from "./embedded.ts";
+import { excalidrawSvg } from "./excalidraw.ts";
 
 const TYPES: Record<string, string> = {
   pdf: "application/pdf",
@@ -95,25 +96,6 @@ const ICON_TYPES: Record<string, string> = {
   "image/webp": "webp",
   "image/gif": "gif",
 };
-
-/** Asks macOS for a folder with the standard Choose Folder window. */
-function pickFolder(): Promise<string | null> {
-  return new Promise((resolve, reject) => {
-    const p = spawn("osascript", [
-      "-e",
-      'POSIX path of (choose folder with prompt "Choose a folder to map")',
-    ]);
-    let out = "";
-    let err = "";
-    p.stdout.on("data", (d: Buffer) => (out += d.toString()));
-    p.stderr.on("data", (d: Buffer) => (err += d.toString()));
-    p.on("close", (code) => {
-      if (code === 0) resolve(out.trim().replace(/\/$/, "") || null);
-      else if (/-128/.test(err)) resolve(null);
-      else reject(new HttpError(500, "Couldn't open the folder picker."));
-    });
-  });
-}
 
 /** Secrets stay unread: .env files are listed by the scan but never served. */
 export function isSecretName(name: string) {
@@ -219,10 +201,12 @@ async function handleFonts(res: ServerResponse, url: URL) {
   // /fonts/latin/<version>/<file>
   const m = url.pathname.match(/^\/fonts\/latin\/[^/]+\/([A-Za-z0-9._-]+)$/);
   if (!m) throw new HttpError(404, "Not found");
-  const file = path.join(fontsLatinDir(), m[1]);
-  const data = await readFile(file).catch(() => {
+  let data: Buffer;
+  try {
+    data = await readFile(embedded(`fonts-latin/${m[1]}`) ?? path.join(fontsLatinDir(), m[1]));
+  } catch {
     throw new HttpError(404, "Not found");
-  });
+  }
   res.setHeader("content-type", "application/octet-stream");
   res.setHeader("cache-control", "public, max-age=31536000, immutable");
   res.end(data);
@@ -249,7 +233,12 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
     }
 
     if (parts[0] === "pick-folder" && req.method === "POST") {
-      return send(res, 200, { path: await pickFolder() });
+      try {
+        return send(res, 200, { path: await pickFolder() });
+      } catch (e) {
+        if (e instanceof FolderPickerError) throw new HttpError(501, e.message);
+        throw e;
+      }
     }
 
     // Checks a folder before it becomes a map, and lists its top-level folders for setup.
@@ -295,7 +284,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
         );
         return send(res, 200, {
           maps: info,
-          current: process.env.FOLDER_MAP_ID ?? maps[0]?.id ?? null,
+          current: process.env.PLAT_MAP_ID ?? maps[0]?.id ?? null,
         });
       }
       if (req.method === "POST") {
@@ -501,7 +490,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
         } catch {
           throw new HttpError(422, "This file isn't a valid Excalidraw drawing.");
         }
-        const svg = renderToSvg(doc);
+        const svg = excalidrawSvg(doc);
         res.statusCode = 200;
         res.setHeader("content-type", "image/svg+xml");
         res.setHeader("cache-control", "no-store");
@@ -526,10 +515,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
         if (req.method !== "POST") break;
         const b = (await body(req)) as { path?: string; reveal?: boolean };
         const target = await inside(config, b.path ?? null, true);
-        spawn("open", b.reveal ? ["-R", target] : [target], {
-          stdio: "ignore",
-          detached: true,
-        }).unref();
+        if (b.reveal) reveal(target);
+        else openInApp(target);
         return send(res, 200, { ok: true });
       }
     }

@@ -1,12 +1,21 @@
 {
-  "name": "folder-map",
-  "version": "0.0.0",
+  "name": "plat",
+  "version": "0.1.0",
   "private": true,
+  "description": "A visual map of your folders, for tidying them up.",
+  "license": "MIT",
+  "author": "Jordan Newland",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jenewland1999/plat"
+  },
   "type": "module",
   "scripts": {
-    "map": "node scripts/map.ts",
     "dev": "vp dev",
+    "map": "node scripts/map.ts",
     "build": "vp build",
+    "start": "node server/main.ts",
+    "binary": "bun scripts/build-binary.ts",
     "check": "vp check",
     "test": "vp test",
     "preview": "vp preview"

@@ -22,6 +22,7 @@ import type { Flags, MapConfig } from "@/lib/types";
 import { isTyping } from "@/lib/hotkeys";
 import { previewKind } from "@/lib/file-types";
 import { getSettings, setSettings } from "@/lib/settings";
+import { fileManager } from "@/lib/platform";
 
 export interface PreviewState {
   list: number[];
@@ -176,7 +177,7 @@ export function PreviewDialog({
             <IconButton label="Open in app" keys="o" onClick={() => onOpen(path)}>
               <ExternalLinkIcon />
             </IconButton>
-            <IconButton label="Show in Finder" onClick={() => onOpen(path, true)}>
+            <IconButton label={`Show in ${fileManager}`} onClick={() => onOpen(path, true)}>
               <FolderSearchIcon />
             </IconButton>
             {web && (

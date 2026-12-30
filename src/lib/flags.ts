@@ -19,7 +19,7 @@ export const QUICK_RESPONSES = [
 
 export type FlagStatus = "loading" | "saved" | "saving" | "error";
 
-/** Flags live on the server (in ~/.config/folder-map/flags), with a local backup copy. */
+/** Flags live on the server (in the Plat settings folder, under flags), with a local backup copy. */
 export function useFlags(mapId: string | null) {
   const [flags, setFlagsState] = useState<Flags>({});
   const [status, setStatus] = useState<FlagStatus>("loading");
@@ -51,7 +51,7 @@ export function useFlags(mapId: string | null) {
       setFlagsState(next);
       setStatus("saving");
       try {
-        localStorage.setItem(`folder-map:flags-backup:${mapId}`, JSON.stringify(next));
+        localStorage.setItem(`plat:flags-backup:${mapId}`, JSON.stringify(next));
       } catch {
         // Backup is best effort.
       }

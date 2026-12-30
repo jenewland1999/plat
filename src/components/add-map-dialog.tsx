@@ -17,11 +17,12 @@ import { toPatch } from "@/lib/map-layout";
 import { assignColors, DEFAULT_PALETTE } from "@/lib/palettes";
 import type { MapLayout } from "@/lib/types";
 import { cn } from "cn";
+import { thisComputer } from "@/lib/platform";
 
 const STEPS = ["Folder", "Folders", "Areas and key", "Colours"] as const;
 
 const HINTS = [
-  "Choose a folder on this Mac, or type its path. Only names, sizes and dates are read.",
+  `Choose a folder on ${thisComputer}, or type its path. Only names, sizes and dates are read.`,
   "Choose what each top-level folder is. You can change all of this later in Map settings.",
   "Describe each area, so the key explains where things belong.",
   "Pick a colour theme for the areas.",

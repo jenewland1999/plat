@@ -59,6 +59,7 @@ import { ancestors, folderKey, groupOf, type Model } from "@/lib/model";
 import type { Flags, MapConfig, NewItems } from "@/lib/types";
 import { setSettings, useSettings } from "@/lib/settings";
 import { cn } from "cn";
+import { fileManager, thisComputer } from "@/lib/platform";
 
 export type PanelState =
   | { kind: "folder"; i: number; fileHit?: number }
@@ -213,7 +214,7 @@ function FolderDetails(props: Props & { i: number; fileHit?: number }) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => onOpen(path)}>
-                <FolderOpenIcon /> Open in Finder
+                <FolderOpenIcon /> Open in {fileManager}
               </DropdownMenuItem>
               {web && (
                 <DropdownMenuItem asChild>
@@ -556,8 +557,8 @@ function FlagsList(props: Props) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-muted-foreground text-sm">
-        Flags save automatically to this Mac. Copy them and paste them into the chat so the changes
-        can be made.
+        Flags save automatically to {thisComputer}. Copy them and paste them into the chat so the
+        changes can be made.
       </p>
       <div className="flex items-center gap-1.5">
         <Button size="sm" disabled={!keys.length} onClick={onCopyFlags}>

@@ -31,6 +31,7 @@ import { extOf, fileKey, filePath, type Model } from "@/lib/model";
 import type { Flags, MapConfig, NewItems } from "@/lib/types";
 import { setSettings, useSettings } from "@/lib/settings";
 import { cn } from "cn";
+import { fileManager } from "@/lib/platform";
 
 export type SortKey = "name" | "size" | "date" | "type";
 
@@ -273,7 +274,7 @@ export function FileList({
                         <ExternalLinkIcon /> Open in app
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => onOpen(path, true)}>
-                        <FolderSearchIcon /> Show in Finder
+                        <FolderSearchIcon /> Show in {fileManager}
                       </DropdownMenuItem>
                       {web && (
                         <DropdownMenuItem asChild>

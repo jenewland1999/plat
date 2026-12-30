@@ -6,9 +6,9 @@ import { folderMapApi } from "./server/plugin.ts";
 
 // https://vite.dev/config/
 export default defineConfig({
-  fmt: { ignorePatterns: ["server/vendor/**"] },
+  fmt: { ignorePatterns: ["server/vendor/**", "server/generated/**", "release/**"] },
   lint: {
-    ignorePatterns: ["server/vendor/**"],
+    ignorePatterns: ["server/vendor/**", "server/generated/**", "release/**"],
     plugins: ["react", "typescript", "oxc"],
     rules: {
       "react/rules-of-hooks": "error",

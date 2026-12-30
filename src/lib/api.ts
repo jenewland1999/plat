@@ -100,7 +100,13 @@ export const api = {
     ),
   sniff: (id: string, path: string) =>
     fetch(`${base(id)}/sniff?path=${encodeURIComponent(path)}`).then((r) =>
-      json<{ uti: string; unknownType: boolean; online: boolean; text: boolean | null }>(r),
+      json<{
+        uti: string;
+        unknownType: boolean;
+        quickLook: boolean;
+        online: boolean;
+        text: boolean | null;
+      }>(r),
     ),
 };
 

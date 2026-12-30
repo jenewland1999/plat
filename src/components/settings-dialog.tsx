@@ -18,6 +18,7 @@ import {
   type ZoomBarPosition,
 } from "@/lib/settings";
 import { cn } from "cn";
+import { thisComputer } from "@/lib/platform";
 
 /** Makes the chosen option stand out from the others. */
 const ON =
@@ -65,7 +66,7 @@ export function SettingsDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>These apply to every map on this Mac.</DialogDescription>
+          <DialogDescription>These apply to every map on {thisComputer}.</DialogDescription>
         </DialogHeader>
         <div className="divide-y">
           <Row label="Theme" keys="t">

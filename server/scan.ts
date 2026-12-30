@@ -1,6 +1,7 @@
 import { lstat, opendir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { CONFIG_DIR, DEFAULT_IGNORE, writeJsonAtomic, type MapConfig } from "./config.ts";
+import { isOnlineOnly } from "./platform.ts";
 
 /** Folder row: [name, parentIndex, modifiedMs]. Index 0 is the root. */
 export type FolderRow = [string, number, number];
@@ -138,8 +139,7 @@ async function walk(config: MapConfig, status: ScanStatus): Promise<ScanResult> 
           folders.push([d.name, index, st.mtimeMs]);
           next.push({ dir: full, index: folders.length - 1 });
         } else if (st.isFile()) {
-          // File Provider placeholders (online-only) report a size but no allocated blocks.
-          const online = st.size > 0 && st.blocks === 0 ? 1 : 0;
+          const online = isOnlineOnly(st) ? 1 : 0;
           files.push([d.name, st.size, index, st.mtimeMs, online]);
         }
       }

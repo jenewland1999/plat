@@ -3,7 +3,7 @@ import { api } from "./api";
 import type { NewItems } from "./types";
 
 /**
- * Items marked as new live on the server (in ~/.config/folder-map/new), where agents can add them.
+ * Items marked as new live on the server (in the Plat settings folder, under new), where agents can add them.
  * They reload when the window regains focus, so new marks show up without a page reload.
  */
 export function useNewItems(mapId: string | null) {

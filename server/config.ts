@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, writeFile, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { CONFIG_DIR } from "./platform.ts";
 
 export interface AreaConfig {
   description?: string;
@@ -64,8 +65,7 @@ export interface MapLayout {
   palette: string;
 }
 
-export const CONFIG_DIR =
-  process.env.FOLDER_MAP_HOME ?? path.join(homedir(), ".config", "folder-map");
+export { CONFIG_DIR };
 const MAPS_DIR = path.join(CONFIG_DIR, "maps");
 export const ICONS_DIR = path.join(CONFIG_DIR, "icons");
 /** Removed map settings move here, so a removal can be undone by moving the file back. */
@@ -119,7 +119,7 @@ export async function listMaps(): Promise<MapConfig[]> {
 }
 
 export function expandHome(p: string) {
-  return p.startsWith("~/") ? path.join(homedir(), p.slice(2)) : p;
+  return /^~[/\\]/.test(p) ? path.join(homedir(), p.slice(2)) : p;
 }
 
 export async function getMap(id: string): Promise<MapConfig | undefined> {

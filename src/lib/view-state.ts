@@ -6,7 +6,7 @@ export interface SavedView {
   view?: { x: number; y: number; k: number };
 }
 
-const key = (id: string) => `folder-map:view:${id}`;
+const key = (id: string) => `plat:view:${id}`;
 
 export function loadView(id: string): SavedView | undefined {
   try {

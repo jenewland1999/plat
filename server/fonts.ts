@@ -1,22 +1,14 @@
 import { createHash } from "node:crypto";
 import { open, readdir, readFile, type FileHandle } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
+import { fontDirs } from "./platform.ts";
 
 /**
- * Finds fonts installed on this Mac, including the fonts that Microsoft Office ships and downloads,
+ * Finds installed fonts, including the fonts Microsoft Office ships and downloads on macOS,
  * so Office previews can use the real faces (Aptos, Calibri, Segoe UI and so on) instead of substitutes.
  * Fonts are read only from these folders and served only to this app.
  */
-const FONT_DIRS = [
-  "/Applications/Microsoft Word.app/Contents/Resources/DFonts",
-  "/Applications/Microsoft PowerPoint.app/Contents/Resources/DFonts",
-  path.join(homedir(), "Library/Group Containers/UBF8T346G9.Office/FontCache/4/CloudFonts"),
-  path.join(homedir(), "Library/Fonts"),
-  "/Library/Fonts",
-  "/System/Library/Fonts",
-  "/System/Library/Fonts/Supplemental",
-];
+const FONT_DIRS = fontDirs();
 
 export interface FontFaceInfo {
   key: string;
@@ -114,7 +106,7 @@ async function walk(dir: string, out: string[], depth = 0) {
   }
   for (const e of entries) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory() && depth < 2) await walk(p, out, depth + 1);
+    if (e.isDirectory() && depth < 3) await walk(p, out, depth + 1);
     else if (/\.(ttf|otf|ttc)$/i.test(e.name)) out.push(p);
   }
 }

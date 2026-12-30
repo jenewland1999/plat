@@ -30,6 +30,7 @@ import { FileIcon } from "@/components/file-icon";
 import { ZipViewer } from "./zip-viewer";
 import type { DateMode, SizeMode } from "@/lib/format";
 import { extOf } from "@/lib/model";
+import { fileManager, hasQuickLook } from "@/lib/platform";
 
 const OfficeViewer = lazy(() => import("./office-viewer"));
 const MarkdownView = lazy(() => import("./markdown-view"));
@@ -45,9 +46,9 @@ export type Source =
 export interface ViewerContext {
   dateMode: DateMode;
   sizeMode: SizeMode;
-  /** Opens the file in its default Mac app. Only for files on disk. */
+  /** Opens the file in its default app. Only for files on disk. */
   openInApp?: () => void;
-  /** Shows the file in Finder. Only for files on disk. */
+  /** Shows the file in the file manager. Only for files on disk. */
   showInFinder?: () => void;
   webUrl?: string;
 }
@@ -102,7 +103,7 @@ function Unsupported({
         {actions}
         {ctx.showInFinder && (
           <Button variant={actions ? "outline" : "default"} onClick={ctx.showInFinder}>
-            <FolderSearchIcon /> Show in Finder
+            <FolderSearchIcon /> Show in {fileManager}
           </Button>
         )}
         {ctx.openInApp && (
@@ -140,7 +141,7 @@ export function FileViewer({ source, ctx }: { source: Source; ctx: ViewerContext
   const kind = previewKind(source.name);
   const url = rawUrl(source);
   const fallback =
-    source.from === "file" ? (
+    source.from === "file" && hasQuickLook ? (
       <QuickLook source={source} ctx={ctx} />
     ) : (
       <Unsupported source={source} ctx={ctx} />
@@ -274,7 +275,12 @@ function UnknownViewer({
 
   if (asText) return <TextViewer source={source} kind="text" />;
   if (!info) return <Loading label="Checking the file…" />;
-  if (info === "error") return <QuickLook source={source} ctx={ctx} />;
+  if (info === "error")
+    return hasQuickLook ? (
+      <QuickLook source={source} ctx={ctx} />
+    ) : (
+      <Unsupported source={source} ctx={ctx} />
+    );
   const showText = (label: string) => (
     <Button onClick={() => setAsText(true)}>
       <FileTextIcon /> {label}
@@ -305,9 +311,14 @@ function UnknownViewer({
         source={source}
         ctx={ctx}
         reason="This file type isn't supported."
-        detail={`It isn't text, and macOS doesn't recognise ${typeName(source.name)}.`}
+        detail={
+          info.quickLook
+            ? `It isn't text, and macOS doesn't recognise ${typeName(source.name)}.`
+            : "It isn't text."
+        }
       />
     );
+  if (!info.quickLook) return <Unsupported source={source} ctx={ctx} />;
   return <QuickLook source={source} ctx={ctx} />;
 }
 
@@ -423,7 +434,7 @@ function QuickLook({
               <div className="flex flex-wrap justify-center gap-2">
                 {ctx.showInFinder && (
                   <Button variant="outline" onClick={ctx.showInFinder}>
-                    <FolderSearchIcon /> Show in Finder
+                    <FolderSearchIcon /> Show in {fileManager}
                   </Button>
                 )}
                 {ctx.openInApp && (
@@ -493,7 +504,7 @@ function OfficeLoader({
     const bytes = fetch(url, { signal: ac.signal }).then((r) =>
       r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))),
     );
-    // Fonts installed on this Mac. Without them the viewer falls back to substitutes.
+    // Installed fonts. Without them the viewer falls back to substitutes.
     const fonts = fetch(fontsUrl, { signal: ac.signal })
       .then((r) => (r.ok ? r.json() : { fonts: [] }))
       // Absolute URLs, because the viewer's workers can't resolve paths against this page.

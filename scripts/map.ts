@@ -18,7 +18,7 @@ const others = (await listMaps()).filter((m) => m.id !== map.id).map((m) => m.id
 if (others.length) console.log(`Other maps: ${others.join(", ")}`);
 
 const vp = path.join(import.meta.dirname, "..", "node_modules", ".bin", "vp");
-const env = { ...process.env, FOLDER_MAP_ID: map.id };
+const env = { ...process.env, PLAT_MAP_ID: map.id };
 const run = (cmd: string[]) =>
   new Promise<number>((resolve) =>
     spawn(vp, cmd, { stdio: "inherit", env }).on("close", (c) => resolve(c ?? 0)),

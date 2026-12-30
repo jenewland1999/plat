@@ -12,7 +12,7 @@ export interface OfficeViewerProps {
   kind: "docx" | "xlsx" | "pptx";
   bytes: ArrayBuffer;
   name: string;
-  /** Faces installed on this Mac, such as Office's Aptos and Calibri. */
+  /** Installed faces, such as Office's Aptos and Calibri. */
   fonts: FontDefinition[];
 }
 
