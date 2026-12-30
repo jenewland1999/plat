@@ -5,13 +5,10 @@ import {
   ChevronsUpDownIcon,
   CircleHelpIcon,
   FlagIcon,
-  LaptopIcon,
   MapIcon,
-  MoonIcon,
   RefreshCwIcon,
   EllipsisVerticalIcon,
   SettingsIcon,
-  SunIcon,
   SparklesIcon,
   XIcon,
 } from "lucide-react";
@@ -22,22 +19,19 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton, Keys } from "@/components/keys";
 import { MapCanvas, type MapCanvasHandle } from "@/components/map-canvas";
-import { DetailsPanel, type PanelState } from "@/components/details-panel";
+import { DetailsPanel, PANEL_MIN, type PanelState } from "@/components/details-panel";
 import { Legend, LEGEND_WIDTH } from "@/components/legend";
 import { Search } from "@/components/search";
 import { FlagDialog, type FlagRequest } from "@/components/flag-dialog";
 import { HelpDialog } from "@/components/help-dialog";
+import { SettingsDialog } from "@/components/settings-dialog";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { PreviewDialog, type PreviewState } from "@/components/preview/preview-dialog";
 import { DateText } from "@/components/bits";
 import { api } from "@/lib/api";
@@ -46,14 +40,7 @@ import { useNewItems } from "@/lib/new-items";
 import { plural } from "@/lib/format";
 import { isTyping, overlayOpen } from "@/lib/hotkeys";
 import { ancestors, buildModel, folderKey, type Model } from "@/lib/model";
-import {
-  cycleTheme,
-  setSettings,
-  useSettings,
-  ZOOM_BAR_POSITIONS,
-  type Theme,
-  type ZoomBarPosition,
-} from "@/lib/settings";
+import { cycleTheme, setSettings, useSettings } from "@/lib/settings";
 import { ZoomBar } from "@/components/zoom-bar";
 import type { MapConfig, ScanResult } from "@/lib/types";
 import { fromKeys, loadView, openKeys, saveView } from "@/lib/view-state";
@@ -128,6 +115,14 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
   const [flagReq, setFlagReq] = useState<FlagRequest | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [help, setHelp] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const zoomLevel = useRef(1);
+  const zoomListeners = useRef(new Set<(k: number) => void>());
+  const subscribeZoom = useCallback((l: (k: number) => void) => {
+    zoomListeners.current.add(l);
+    l(zoomLevel.current);
+    return () => void zoomListeners.current.delete(l);
+  }, []);
   const [describeSeq, setDescribeSeq] = useState(0);
   const [scanning, setScanning] = useState(false);
   const canvas = useRef<MapCanvasHandle>(null);
@@ -310,6 +305,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
     };
     if (k === "/") return run(() => searchRef.current?.focus());
     if (k === "?") return run(() => setHelp(true));
+    if (k === ",") return run(() => setSettingsOpen(true));
     if (k === "+" || k === "=") return run(() => canvas.current?.zoomBy(1.25));
     if (k === "-" || k === "_") return run(() => canvas.current?.zoomBy(0.8));
     if (k === "0") return run(() => canvas.current?.fit());
@@ -354,7 +350,9 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
   }, []);
 
   const insetLeft = settings.legendOpen ? LEGEND_WIDTH + 24 : 0;
-  const insetRight = panel ? Math.min(settings.panelWidth, window.innerWidth) : 0;
+  // The side panel sits beside the map, not over it, so nothing on the right needs room.
+  const insetRight = 0;
+  const sideWidth = useRef(settings.panelWidth);
   const totalFolders = m.N - 1 - m.isGroup.reduce((a, b) => a + b, 0);
   const online = m.fOnline.reduce((a, b) => a + b, 0);
 
@@ -372,6 +370,45 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
           />
         </div>
         <div className="flex items-center gap-0.5">
+          {(nNew > 0 || panel?.kind === "new") && (
+            <IconButton
+              label={nNew ? `New (${nNew})` : "New"}
+              keys="shift+n"
+              onClick={toggleNew}
+              aria-pressed={panel?.kind === "new"}
+              size={nNew ? "sm" : "icon-sm"}
+              className={nNew ? "gap-1.5 px-2" : undefined}
+            >
+              <SparklesIcon className={nNew ? "fill-sky-400 text-sky-500" : ""} />
+              {nNew > 0 && (
+                <span
+                  aria-hidden
+                  className="rounded-full bg-sky-500/15 px-1.5 text-[11px] leading-4.5 font-semibold text-sky-700 tabular-nums dark:text-sky-300"
+                >
+                  {nNew > 999 ? "999+" : nNew}
+                </span>
+              )}
+            </IconButton>
+          )}
+          <IconButton
+            label={nFlags ? `Flags (${nFlags})` : "Flags"}
+            keys="shift+f"
+            onClick={toggleFlags}
+            aria-pressed={panel?.kind === "flags"}
+            size={nFlags ? "sm" : "icon-sm"}
+            className={nFlags ? "gap-1.5 px-2" : undefined}
+          >
+            <FlagIcon className={nFlags ? "fill-amber-500 text-amber-500" : ""} />
+            {/* The count sits beside the icon so it never covers it. */}
+            {nFlags > 0 && (
+              <span
+                aria-hidden
+                className="bg-muted text-foreground rounded-full px-1.5 text-[11px] leading-4.5 font-semibold tabular-nums"
+              >
+                {nFlags > 999 ? "999+" : nFlags}
+              </span>
+            )}
+          </IconButton>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton label="Map actions">
@@ -415,254 +452,182 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
               </DropdownMenuCheckboxItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {(nNew > 0 || panel?.kind === "new") && (
-            <IconButton
-              label={nNew ? `New (${nNew})` : "New"}
-              keys="shift+n"
-              onClick={toggleNew}
-              aria-pressed={panel?.kind === "new"}
-              size={nNew ? "sm" : "icon-sm"}
-              className={nNew ? "gap-1.5 px-2" : undefined}
-            >
-              <SparklesIcon className={nNew ? "fill-sky-400 text-sky-500" : ""} />
-              {nNew > 0 && (
-                <span
-                  aria-hidden
-                  className="rounded-full bg-sky-500/15 px-1.5 text-[11px] leading-4.5 font-semibold text-sky-700 tabular-nums dark:text-sky-300"
-                >
-                  {nNew > 999 ? "999+" : nNew}
-                </span>
-              )}
-            </IconButton>
-          )}
-          <IconButton
-            label={nFlags ? `Flags (${nFlags})` : "Flags"}
-            keys="shift+f"
-            onClick={toggleFlags}
-            aria-pressed={panel?.kind === "flags"}
-            size={nFlags ? "sm" : "icon-sm"}
-            className={nFlags ? "gap-1.5 px-2" : undefined}
-          >
-            <FlagIcon className={nFlags ? "fill-amber-500 text-amber-500" : ""} />
-            {/* The count sits beside the icon so it never covers it. */}
-            {nFlags > 0 && (
-              <span
-                aria-hidden
-                className="bg-muted text-foreground rounded-full px-1.5 text-[11px] leading-4.5 font-semibold tabular-nums"
-              >
-                {nFlags > 999 ? "999+" : nFlags}
-              </span>
-            )}
+          <IconButton label="Settings" keys="," onClick={() => setSettingsOpen(true)}>
+            <SettingsIcon />
           </IconButton>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <IconButton label="Settings">
-                <SettingsIcon />
-              </IconButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
-              <DropdownMenuLabel className="flex items-center justify-between">
-                Theme <Keys keys="t" />
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={settings.theme}
-                onValueChange={(v) => setSettings({ theme: v as Theme })}
-              >
-                <DropdownMenuRadioItem value="system">
-                  <LaptopIcon /> System
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="light">
-                  <SunIcon /> Light
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="dark">
-                  <MoonIcon /> Dark
-                </DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="flex items-center justify-between">
-                Dates <Keys keys="d" />
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={settings.dateMode}
-                onValueChange={(v) => setSettings({ dateMode: v as "relative" | "absolute" })}
-              >
-                <DropdownMenuRadioItem value="relative">
-                  Relative, such as “3 days ago”
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="absolute">Exact date and time</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="flex items-center justify-between">
-                Sizes <Keys keys="s" />
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={settings.sizeMode}
-                onValueChange={(v) => setSettings({ sizeMode: v as "short" | "exact" })}
-              >
-                <DropdownMenuRadioItem value="short">Short, such as “2.4 MB”</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="exact">Exact bytes</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  Zoom controls
-                  <span className="text-muted-foreground ml-auto text-xs">
-                    {ZOOM_BAR_POSITIONS.find((p) => p.value === settings.zoomBarPosition)?.label}
-                  </span>
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  <DropdownMenuRadioGroup
-                    value={settings.zoomBarPosition}
-                    onValueChange={(v) => setSettings({ zoomBarPosition: v as ZoomBarPosition })}
-                  >
-                    {ZOOM_BAR_POSITIONS.map((p) => (
-                      <DropdownMenuRadioItem key={p.value} value={p.value}>
-                        {p.label}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </DropdownMenuContent>
-          </DropdownMenu>
           <IconButton label="Keyboard shortcuts" keys="?" onClick={() => setHelp(true)}>
             <CircleHelpIcon />
           </IconButton>
         </div>
       </header>
 
-      <main className="relative min-h-0 flex-1 overflow-hidden">
-        <MapCanvas
-          ref={canvas}
-          model={m}
-          expanded={expanded.current}
-          version={version}
-          selected={selected}
-          flagCount={flagCount}
-          selfFlagged={selfFlagged}
-          newCount={newCount}
-          selfNew={selfNew}
-          sizeMode={settings.sizeMode}
-          insetLeft={insetLeft}
-          insetRight={insetRight}
-          onActivate={activate}
-          focus={focus}
-          initialView={saved?.view}
-          onViewChange={(view) => saveView(config.id, { view })}
-        />
-        <Legend
-          model={m}
-          config={config}
-          open={settings.legendOpen}
-          onOpenChange={(o) => setSettings({ legendOpen: o })}
-          onReveal={reveal}
-        />
-        <ZoomBar
-          position={settings.zoomBarPosition}
-          insetLeft={insetLeft}
-          insetRight={insetRight}
-          selecting={selection.size > 0}
-          onZoomIn={() => canvas.current?.zoomBy(1.25)}
-          onZoomOut={() => canvas.current?.zoomBy(0.8)}
-          onFit={() => canvas.current?.fit()}
-        />
-        <footer className="text-muted-foreground bg-background/80 pointer-events-none absolute bottom-2 left-3 z-0 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs backdrop-blur-sm">
-          <MapIcon className="size-3" />
-          <span>
-            {plural(totalFolders, "folder")} · {plural(m.fName.length, "file")}
-            {online > 0 && ` (${online.toLocaleString("en-GB")} online only)`} · scanned{" "}
-            <DateText ms={scan.scannedAt} mode="relative" />
-          </span>
-          {hasUpdate && (
-            <Button
-              size="xs"
-              variant="secondary"
-              className="pointer-events-auto ml-1"
-              onClick={() => applyPending(config.id)}
-            >
-              <RefreshCwIcon /> Folder changed. Update map
-            </Button>
-          )}
-        </footer>
-        {selection.size > 0 && (
-          <div
-            role="region"
-            aria-label="Selection"
-            className="bg-popover absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-xl border py-1.5 pr-1.5 pl-3 shadow-lg"
-            style={{ marginLeft: panel ? -insetRight / 2 : 0 }}
-          >
-            <span className="text-sm font-medium tabular-nums" aria-live="polite">
-              {selection.size} selected
-            </span>
-            <Button variant="ghost" size="sm" onClick={() => setSelection(new Set())}>
-              <XIcon /> Clear
-              {!panel && <Keys keys="esc" />}
-            </Button>
-            <Button size="sm" onClick={() => openFlag([...selection])}>
-              <FlagIcon /> Flag selected
-              <Keys
-                keys="f"
-                className="[&_kbd]:bg-primary-foreground/15 [&_kbd]:text-primary-foreground"
+      <main className="min-h-0 flex-1 overflow-hidden">
+        <ResizablePanelGroup
+          orientation="horizontal"
+          onLayoutChanged={() => {
+            const w = sideWidth.current;
+            if (w >= PANEL_MIN) setSettings({ panelWidth: Math.round(w) });
+          }}
+        >
+          <ResizablePanel id="map" minSize={320}>
+            <div className="relative size-full overflow-hidden">
+              <MapCanvas
+                ref={canvas}
+                model={m}
+                expanded={expanded.current}
+                version={version}
+                selected={selected}
+                flagCount={flagCount}
+                selfFlagged={selfFlagged}
+                newCount={newCount}
+                selfNew={selfNew}
+                sizeMode={settings.sizeMode}
+                insetLeft={insetLeft}
+                insetRight={insetRight}
+                onActivate={activate}
+                focus={focus}
+                initialView={saved?.view}
+                onViewChange={(view) => saveView(config.id, { view })}
+                onZoom={(k) => {
+                  zoomLevel.current = k;
+                  zoomListeners.current.forEach((l) => l(k));
+                }}
               />
-            </Button>
-          </div>
-        )}
-        {panel && (
-          <DetailsPanel
-            panel={panel}
-            model={m}
-            config={config}
-            flags={flags}
-            flagStatus={flagStatus}
-            newItems={newItems}
-            newCount={newCount}
-            onSeen={(keys) => void dismissNew(keys)}
-            onLocate={locate}
-            selection={selection}
-            dateMode={settings.dateMode}
-            sizeMode={settings.sizeMode}
-            onClose={closePanel}
-            onReveal={reveal}
-            onFlag={openFlag}
-            onCopy={copy}
-            onToggle={toggleKeys}
-            onPreview={(j, list) => setPreview({ list, pos: Math.max(0, list.indexOf(j)) })}
-            onOpen={openFiles}
-            onBelow={below}
-            describeSeq={describeSeq}
-            onRemoveFlags={(keys) => updateFlags((d) => keys.forEach((k) => delete d[k]))}
-            onClearFlags={() => replaceFlags({})}
-            onCopyFlags={() =>
-              void copyText(flagsText(flags, config.title)).then(() =>
-                toast.success(`Copied ${plural(nFlags, "flag")}. Paste them into the chat.`),
-              )
-            }
-            onExportFlags={() => {
-              const url = URL.createObjectURL(
-                new Blob(
-                  [JSON.stringify({ flags, exportedAt: new Date().toISOString() }, null, 2)],
-                  { type: "application/json" },
-                ),
-              );
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `${config.id}-flags.json`;
-              a.click();
-              URL.revokeObjectURL(url);
-            }}
-            onImportFlags={(file) => {
-              file
-                .text()
-                .then((t) => {
-                  const incoming = parseFlagsImport(t);
-                  const n = Object.keys(incoming).length;
-                  updateFlags((d) => Object.assign(d, incoming));
-                  toast.success(`Imported ${plural(n, "flag")}`);
-                })
-                .catch(() => toast.error("That file isn't a flags export."));
-            }}
-          />
-        )}
+              <Legend
+                model={m}
+                config={config}
+                open={settings.legendOpen}
+                onOpenChange={(o) => setSettings({ legendOpen: o })}
+                onReveal={reveal}
+              />
+              <ZoomBar
+                position={settings.zoomBarPosition}
+                insetLeft={insetLeft}
+                insetRight={insetRight}
+                selecting={selection.size > 0}
+                onZoomIn={() => canvas.current?.zoomBy(1.25)}
+                onZoomOut={() => canvas.current?.zoomBy(0.8)}
+                onFit={() => canvas.current?.fit()}
+                onReset={() => canvas.current?.zoomTo(1)}
+                subscribe={subscribeZoom}
+              />
+              <footer className="text-muted-foreground bg-background/80 pointer-events-none absolute bottom-2 left-3 z-0 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs backdrop-blur-sm">
+                <MapIcon className="size-3" />
+                <span>
+                  {plural(totalFolders, "folder")} · {plural(m.fName.length, "file")}
+                  {online > 0 && ` (${online.toLocaleString("en-GB")} online only)`} · scanned{" "}
+                  <DateText ms={scan.scannedAt} mode="relative" />
+                </span>
+                {hasUpdate && (
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    className="pointer-events-auto ml-1"
+                    onClick={() => applyPending(config.id)}
+                  >
+                    <RefreshCwIcon /> Folder changed. Update map
+                  </Button>
+                )}
+              </footer>
+              {selection.size > 0 && (
+                <div
+                  role="region"
+                  aria-label="Selection"
+                  className="bg-popover absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-xl border py-1.5 pr-1.5 pl-3 shadow-lg"
+                >
+                  <span className="text-sm font-medium tabular-nums" aria-live="polite">
+                    {selection.size} selected
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => setSelection(new Set())}>
+                    <XIcon /> Clear
+                    {!panel && <Keys keys="esc" />}
+                  </Button>
+                  <Button size="sm" onClick={() => openFlag([...selection])}>
+                    <FlagIcon /> Flag selected
+                    <Keys
+                      keys="f"
+                      className="[&_kbd]:bg-primary-foreground/15 [&_kbd]:text-primary-foreground"
+                    />
+                  </Button>
+                </div>
+              )}
+            </div>
+          </ResizablePanel>
+          {panel && (
+            <>
+              <ResizableHandle />
+              <ResizablePanel
+                id="side"
+                defaultSize={settings.panelWidth}
+                minSize={PANEL_MIN}
+                maxSize="70%"
+                collapsible
+                collapsedSize={0}
+                groupResizeBehavior="preserve-pixel-size"
+                onResize={(size, _id, prev) => {
+                  sideWidth.current = size.inPixels;
+                  // Dragged fully right: the panel collapsed, so close it.
+                  if (prev && size.inPixels < 1) closePanel();
+                }}
+              >
+                <DetailsPanel
+                  panel={panel}
+                  model={m}
+                  config={config}
+                  flags={flags}
+                  flagStatus={flagStatus}
+                  newItems={newItems}
+                  newCount={newCount}
+                  onSeen={(keys) => void dismissNew(keys)}
+                  onLocate={locate}
+                  selection={selection}
+                  dateMode={settings.dateMode}
+                  sizeMode={settings.sizeMode}
+                  onClose={closePanel}
+                  onReveal={reveal}
+                  onFlag={openFlag}
+                  onCopy={copy}
+                  onToggle={toggleKeys}
+                  onPreview={(j, list) => setPreview({ list, pos: Math.max(0, list.indexOf(j)) })}
+                  onOpen={openFiles}
+                  onBelow={below}
+                  describeSeq={describeSeq}
+                  onRemoveFlags={(keys) => updateFlags((d) => keys.forEach((k) => delete d[k]))}
+                  onClearFlags={() => replaceFlags({})}
+                  onCopyFlags={() =>
+                    void copyText(flagsText(flags, config.title)).then(() =>
+                      toast.success(`Copied ${plural(nFlags, "flag")}. Paste them into the chat.`),
+                    )
+                  }
+                  onExportFlags={() => {
+                    const url = URL.createObjectURL(
+                      new Blob(
+                        [JSON.stringify({ flags, exportedAt: new Date().toISOString() }, null, 2)],
+                        { type: "application/json" },
+                      ),
+                    );
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `${config.id}-flags.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  onImportFlags={(file) => {
+                    file
+                      .text()
+                      .then((t) => {
+                        const incoming = parseFlagsImport(t);
+                        const n = Object.keys(incoming).length;
+                        updateFlags((d) => Object.assign(d, incoming));
+                        toast.success(`Imported ${plural(n, "flag")}`);
+                      })
+                      .catch(() => toast.error("That file isn't a flags export."));
+                  }}
+                />
+              </ResizablePanel>
+            </>
+          )}
+        </ResizablePanelGroup>
       </main>
 
       <FlagDialog
@@ -692,6 +657,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
         onOpen={openFiles}
       />
       <HelpDialog open={help} onOpenChange={setHelp} />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   );
 });

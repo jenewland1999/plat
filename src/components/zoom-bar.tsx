@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { ScanIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { IconButton } from "@/components/keys";
 import type { ZoomBarPosition } from "@/lib/settings";
@@ -24,6 +24,8 @@ export function ZoomBar({
   onZoomIn,
   onZoomOut,
   onFit,
+  onReset,
+  subscribe,
 }: {
   position: ZoomBarPosition;
   /** Width taken by the open legend on the left, or 0. */
@@ -35,7 +37,13 @@ export function ZoomBar({
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFit: () => void;
+  /** Zooms to 100%. */
+  onReset: () => void;
+  /** Registers a listener for the map's zoom level, as a scale where 1 is 100%. */
+  subscribe: (listener: (k: number) => void) => () => void;
 }) {
+  const [pct, setPct] = useState(100);
+  useEffect(() => subscribe((k) => setPct(Math.round(k * 100))), [subscribe]);
   const vertical = position !== "n" && position !== "s";
   const left = insetLeft + GAP;
   const right = insetRight + GAP;
@@ -72,18 +80,28 @@ export function ZoomBar({
       aria-orientation={vertical ? "vertical" : "horizontal"}
       style={style}
       className={cn(
-        "bg-background/95 supports-backdrop-filter:bg-background/85 absolute z-10 flex gap-0.5 rounded-xl border p-1 shadow-sm backdrop-blur-md transition-[left,right,top,bottom] duration-150",
+        "bg-background/95 supports-backdrop-filter:bg-background/85 absolute z-10 flex items-center gap-1 rounded-xl border p-1.5 shadow-sm backdrop-blur-md transition-[left,right,top,bottom] duration-150",
         vertical ? "flex-col" : "flex-row",
       )}
     >
-      <IconButton label="Zoom in" keys="plus" side={side} onClick={onZoomIn}>
-        <ZoomInIcon />
+      <IconButton label="Zoom in" keys="plus" side={side} size="icon-lg" onClick={onZoomIn}>
+        <ZoomInIcon className="size-5" />
       </IconButton>
-      <IconButton label="Zoom out" keys="-" side={side} onClick={onZoomOut}>
-        <ZoomOutIcon />
+      <IconButton
+        label={`Zoom ${pct}%. Reset to 100%`}
+        tip="Reset to 100%"
+        side={side}
+        size={vertical ? "icon-lg" : "sm"}
+        onClick={onReset}
+        className="text-muted-foreground hover:text-foreground px-1 text-xs font-medium tabular-nums"
+      >
+        {pct}%
       </IconButton>
-      <IconButton label="Fit to screen" keys="0" side={side} onClick={onFit}>
-        <ScanIcon />
+      <IconButton label="Zoom out" keys="-" side={side} size="icon-lg" onClick={onZoomOut}>
+        <ZoomOutIcon className="size-5" />
+      </IconButton>
+      <IconButton label="Fit to screen" keys="0" side={side} size="icon-lg" onClick={onFit}>
+        <ScanIcon className="size-5" />
       </IconButton>
     </div>
   );

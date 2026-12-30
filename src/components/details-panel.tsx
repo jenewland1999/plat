@@ -101,74 +101,11 @@ interface Props extends Common {
   describeSeq: number;
 }
 
-export const PANEL_WIDTH = 440;
-const MIN_WIDTH = 320;
-/** Dragging the panel narrower than this closes it. */
-const CLOSE_WIDTH = 200;
-const maxWidth = () => Math.max(MIN_WIDTH, Math.min(960, window.innerWidth - 160));
-
-/** The panel's left edge. Drag to resize, drag almost fully right to close, double-click to reset. */
-function ResizeHandle({
-  width,
-  onDrag,
-  onDone,
-}: {
-  width: number;
-  onDrag: (w: number | null) => void;
-  onDone: (w: number) => void;
-}) {
-  const start = useRef<{ x: number; w: number } | null>(null);
-  const raw = (x: number) => (start.current ? start.current.w + start.current.x - x : width);
-  const end = (x: number) => {
-    if (!start.current) return;
-    const w = raw(x);
-    start.current = null;
-    document.body.classList.remove("cursor-col-resize", "select-none");
-    onDrag(null);
-    onDone(w);
-  };
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize panel"
-      aria-valuenow={Math.round(width)}
-      aria-valuemin={MIN_WIDTH}
-      aria-valuemax={maxWidth()}
-      tabIndex={0}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, w: width };
-        document.body.classList.add("cursor-col-resize", "select-none");
-      }}
-      onPointerMove={(e) => {
-        if (start.current) onDrag(Math.max(0, Math.min(maxWidth(), raw(e.clientX))));
-      }}
-      onPointerUp={(e) => end(e.clientX)}
-      onPointerCancel={(e) => end(e.clientX)}
-      onDoubleClick={() => onDone(PANEL_WIDTH)}
-      onKeyDown={(e) => {
-        const step = e.shiftKey ? 64 : 16;
-        if (e.key === "ArrowLeft") onDone(width + step);
-        else if (e.key === "ArrowRight") onDone(width - step);
-        else return;
-        e.preventDefault();
-      }}
-      className="group/resize absolute top-0 bottom-0 -left-1.5 z-10 w-3 cursor-col-resize touch-none focus-visible:outline-none"
-    >
-      <div className="bg-primary/60 group-focus-visible/resize:bg-primary absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 opacity-0 transition-opacity group-hover/resize:opacity-100 group-focus-visible/resize:opacity-100 group-active/resize:opacity-100" />
-    </div>
-  );
-}
+/** The side panel's narrowest width. Dragging it narrower collapses and closes it. */
+export const PANEL_MIN = 320;
 
 export function DetailsPanel(props: Props) {
   const { panel, model: m, onClose } = props;
-  const { panelWidth } = useSettings();
-  const [drag, setDrag] = useState<number | null>(null);
-  const width = drag ?? Math.min(panelWidth, maxWidth());
-  const closing = drag !== null && drag < CLOSE_WIDTH;
   const title =
     panel.kind === "flags"
       ? `Flags (${Object.keys(props.flags).length})`
@@ -180,22 +117,8 @@ export function DetailsPanel(props: Props) {
       aria-label={
         panel.kind === "flags" ? "Flags" : panel.kind === "new" ? "New items" : "Folder details"
       }
-      style={{ width }}
-      className={cn(
-        "bg-background/95 supports-backdrop-filter:bg-background/85 absolute top-0 right-0 bottom-0 z-20 flex max-w-full flex-col border-l shadow-xl backdrop-blur-md animate-in slide-in-from-right-4 fade-in-0 duration-150",
-        drag !== null && "overflow-hidden",
-        closing && "opacity-50",
-      )}
+      className="bg-background flex h-full flex-col"
     >
-      <ResizeHandle
-        width={width}
-        onDrag={setDrag}
-        onDone={(w) => {
-          if (w < CLOSE_WIDTH) onClose();
-          else
-            setSettings({ panelWidth: Math.round(Math.min(maxWidth(), Math.max(MIN_WIDTH, w))) });
-        }}
-      />
       <header className="flex items-center gap-2 border-b px-4 py-2.5">
         <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h2>
         <IconButton label="Close panel" keys="esc" onClick={onClose}>

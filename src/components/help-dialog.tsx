@@ -50,6 +50,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
       ["d", "Switch between relative and exact dates"],
       ["s", "Switch between short and exact sizes"],
       ["t", "Change the theme"],
+      [",", "Open settings"],
       ["?", "Show these shortcuts"],
     ],
   },

@@ -36,6 +36,8 @@ interface Panel {
 export interface MapCanvasHandle {
   fit: () => void;
   zoomBy: (f: number) => void;
+  /** Zooms to a scale, where 1 is 100%, around the centre of the view. */
+  zoomTo: (k: number) => void;
   pan: (dx: number, dy: number) => void;
   centreOn: (i: number, withChildren?: boolean) => void;
   flash: (i: number) => void;
@@ -61,6 +63,8 @@ interface Props {
   initialView?: View;
   /** Called shortly after the view stops moving. */
   onViewChange?: (v: View) => void;
+  /** Called on every frame the zoom scale may have changed. */
+  onZoom?: (k: number) => void;
 }
 
 export interface View {
@@ -109,6 +113,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     focus,
     initialView,
     onViewChange,
+    onZoom,
   } = props;
   const svgRef = useRef<SVGSVGElement>(null);
   const clipId = useId();
@@ -183,10 +188,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
 
   const onViewRef = useRef(onViewChange);
   onViewRef.current = onViewChange;
+  const onZoomRef = useRef(onZoom);
+  onZoomRef.current = onZoom;
   const viewTimer = useRef<number | undefined>(undefined);
   const apply = useCallback(() => {
     const v = view.current;
     worldRef.current?.setAttribute("transform", `translate(${v.x},${v.y}) scale(${v.k})`);
+    onZoomRef.current?.(v.k);
     window.clearTimeout(viewTimer.current);
     viewTimer.current = window.setTimeout(() => onViewRef.current?.(view.current), 300);
   }, []);
@@ -268,18 +276,24 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
     [layout, area, animateTo, expanded, m],
   );
 
+  const zoomTo = useCallback(
+    (target: number) => {
+      const { r } = area();
+      const v = view.current;
+      const k = Math.min(2.5, Math.max(0.05, target));
+      const cx = r.width / 2;
+      const cy = r.height / 2;
+      animateTo({ k, x: cx - (cx - v.x) * (k / v.k), y: cy - (cy - v.y) * (k / v.k) }, 140);
+    },
+    [area, animateTo],
+  );
+
   useImperativeHandle(
     ref,
     () => ({
       fit,
-      zoomBy: (f) => {
-        const { r } = area();
-        const v = view.current;
-        const k = Math.min(2.5, Math.max(0.05, v.k * f));
-        const cx = r.width / 2;
-        const cy = r.height / 2;
-        animateTo({ k, x: cx - (cx - v.x) * (k / v.k), y: cy - (cy - v.y) * (k / v.k) }, 140);
-      },
+      zoomBy: (f) => zoomTo(view.current.k * f),
+      zoomTo: (target) => zoomTo(target),
       pan: (dx, dy) =>
         animateTo({ ...view.current, x: view.current.x + dx, y: view.current.y + dy }, 120),
       centreOn,
@@ -290,7 +304,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas(p
         window.setTimeout(() => g?.classList.remove("flash"), 1600);
       },
     }),
-    [fit, area, animateTo, centreOn],
+    [fit, zoomTo, animateTo, centreOn],
   );
 
   const focusSeq = focus?.seq ?? 0;
