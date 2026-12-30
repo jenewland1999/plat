@@ -218,6 +218,16 @@ export function FileViewer({ source, ctx }: { source: Source; ctx: ViewerContext
           reason="Open the outer zip's entries one level at a time."
         />
       );
+    case "excalidraw":
+      return source.from === "file" ? (
+        <DrawingViewer key={url} source={source} ctx={ctx} />
+      ) : (
+        <Unsupported
+          source={source}
+          ctx={ctx}
+          reason="Excalidraw drawings can't be previewed inside a zip."
+        />
+      );
     case "email":
       return <EmailLoader key={url} url={url} name={source.name} fallback={fallback} />;
     case "csv":
@@ -309,6 +319,59 @@ function EmailLoader({ url, name, fallback }: { url: string; name: string; fallb
     <Suspense fallback={<Loading />}>
       <EmailViewer url={url} name={name} onFail={fail} />
     </Suspense>
+  );
+}
+
+/** Renders an Excalidraw drawing to SVG on the server. Click to switch between fit and full size. */
+function DrawingViewer({
+  source,
+  ctx,
+}: {
+  source: Extract<Source, { from: "file" }>;
+  ctx: ViewerContext;
+}) {
+  const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+  const [full, setFull] = useState(false);
+  const [asText, setAsText] = useState(false);
+  if (asText) return <TextViewer source={source} kind="text" />;
+  if (state === "error")
+    return (
+      <Unsupported
+        source={source}
+        ctx={ctx}
+        reason="This drawing couldn't be rendered."
+        actions={
+          <Button onClick={() => setAsText(true)}>
+            <FileTextIcon /> Show as text
+          </Button>
+        }
+      />
+    );
+  return (
+    <div className="relative size-full">
+      {state === "loading" && (
+        <div className="absolute inset-0">
+          <Loading label="Rendering the drawing…" />
+        </div>
+      )}
+      <div
+        className={`size-full overflow-auto bg-white p-4 ${full ? "" : "flex items-center justify-center"}`}
+      >
+        <img
+          src={urls.excalidraw(source.mapId, source.path)}
+          alt={`Drawing ${source.name}`}
+          title={full ? "Click to fit the window" : "Click to show at full size"}
+          className={
+            full
+              ? "max-w-none cursor-zoom-out"
+              : "max-h-full max-w-full cursor-zoom-in object-contain"
+          }
+          onClick={() => setFull((f) => !f)}
+          onLoad={() => setState("ok")}
+          onError={() => setState("error")}
+        />
+      </div>
+    </div>
   );
 }
 

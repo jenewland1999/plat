@@ -101,6 +101,8 @@ export const urls = {
   video: (id: string, path: string, mode?: "transcode", start?: number) =>
     `${base(id)}/video?path=${encodeURIComponent(path)}${mode ? `&mode=${mode}` : ""}${start ? `&start=${start}` : ""}`,
   thumb: (id: string, path: string) => `${base(id)}/thumb?path=${encodeURIComponent(path)}`,
+  excalidraw: (id: string, path: string) =>
+    `${base(id)}/excalidraw?path=${encodeURIComponent(path)}`,
   zipEntry: (id: string, path: string, entry: string) =>
     `${base(id)}/zip-entry?path=${encodeURIComponent(path)}&entry=${encodeURIComponent(entry)}`,
   officeFonts: (id: string, path: string, entry?: string) =>

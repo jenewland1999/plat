@@ -21,6 +21,7 @@ import { probe, quickLook, remuxToCache, sniff, transcodeStream } from "./media.
 import { cachedScan, forgetScan, scan, scanStatus, startScan } from "./scan.ts";
 import { listZip, openZipEntry, readZipTexts } from "./zip.ts";
 import { familiesInXml, fontBytes, fontsFor } from "./fonts.ts";
+import { renderToSvg } from "./vendor/excalidraw-export/src/renderer.js";
 
 const TYPES: Record<string, string> = {
   pdf: "application/pdf",
@@ -50,6 +51,7 @@ const TYPES: Record<string, string> = {
 };
 
 const TEXT_LIMIT = 1024 * 1024;
+const EXCALIDRAW_LIMIT = 100 * 1024 * 1024;
 
 class HttpError extends Error {
   status: number;
@@ -444,6 +446,28 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
         e.stream.on("end", e.close);
         res.on("close", e.close);
         return;
+      }
+      case "excalidraw": {
+        const file = await inside(config, q.get("path"));
+        if ((await stat(file)).size > EXCALIDRAW_LIMIT)
+          throw new HttpError(413, "This drawing is too large to preview.");
+        let doc: unknown;
+        try {
+          doc = JSON.parse(await readFile(file, "utf8"));
+        } catch {
+          throw new HttpError(422, "This file isn't a valid Excalidraw drawing.");
+        }
+        const svg = renderToSvg(doc);
+        res.statusCode = 200;
+        res.setHeader("content-type", "image/svg+xml");
+        res.setHeader("cache-control", "no-store");
+        res.setHeader("x-content-type-options", "nosniff");
+        // Drawings embed their images and the Virgil font as data URLs.
+        res.setHeader(
+          "content-security-policy",
+          "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:",
+        );
+        return res.end(svg);
       }
       case "sniff":
         return send(res, 200, await sniff(await inside(config, q.get("path"))));

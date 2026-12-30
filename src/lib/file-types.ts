@@ -14,6 +14,7 @@ export type PreviewKind =
   | "text"
   | "secret"
   | "email"
+  | "excalidraw"
   | "quicklook";
 
 const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "avif", "ico"]);
@@ -102,6 +103,7 @@ export function previewKind(name: string): PreviewKind {
   if (e === "pptx" || e === "potx" || e === "ppsx") return "pptx";
   if (e === "zip") return "zip";
   if (e === "eml") return "email";
+  if (e === "excalidraw") return "excalidraw";
   if (e === "csv" || e === "tsv") return "csv";
   if (e === "md" || e === "markdown" || e === "mdx") return "markdown";
   if (TEXT.has(e)) return "text";
