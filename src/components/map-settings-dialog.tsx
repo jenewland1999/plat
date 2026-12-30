@@ -332,7 +332,15 @@ export function AreasPane({ layout, onChange, folders }: PaneProps) {
 }
 
 /** Picks the colour theme. Changing it asks before re-colouring existing areas. */
-export function ColorsPane({ layout, onChange, folders }: PaneProps) {
+export function ColorsPane({
+  layout,
+  onChange,
+  folders,
+  confirmRecolor = true,
+}: PaneProps & {
+  /** Ask before re-colouring existing areas. Off during setup, when nothing is saved yet. */
+  confirmRecolor?: boolean;
+}) {
   const [asking, setAsking] = useState<string | null>(null);
   const current = layout.palette || DEFAULT_PALETTE;
   const coloured = folders.filter((n) => roleOf(layout, n) !== "hidden");
@@ -347,7 +355,11 @@ export function ColorsPane({ layout, onChange, folders }: PaneProps) {
               type="button"
               role="radio"
               aria-checked={on}
-              onClick={() => !on && setAsking(p.id)}
+              onClick={() => {
+                if (on) return;
+                if (confirmRecolor) setAsking(p.id);
+                else onChange(recolored(layout, coloured, p.id));
+              }}
               className={cn(
                 "focus-visible:ring-ring/50 flex items-center gap-4 rounded-lg border p-3 text-left outline-none focus-visible:ring-3",
                 on ? "border-primary bg-primary/5" : "hover:bg-muted/50",

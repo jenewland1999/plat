@@ -51,12 +51,20 @@ export const api = {
     fetch(`${base(id)}/scan`, { method: "POST" }).then((r) => json<ScanStatus | null>(r)),
   scanStatus: (id: string) =>
     fetch(`${base(id)}/scan-status`).then((r) => json<ScanStatus | null>(r)),
-  addMap: (path: string) =>
+  addMap: (path: string, setup?: { title?: string; layout?: Partial<MapLayout> }) =>
     fetch("/api/maps", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ path }),
+      body: JSON.stringify({ path, ...setup }),
     }).then((r) => json<{ id: string }>(r)),
+  inspectFolder: (path: string) =>
+    fetch("/api/inspect-folder", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path }),
+    }).then((r) =>
+      json<{ root: string; title: string; existing: string | null; folders: string[] }>(r),
+    ),
   config: (id: string) => fetch(base(id)).then((r) => json<MapConfig>(r)),
   scan: (id: string, refresh = false) =>
     fetch(`${base(id)}/scan${refresh ? "?refresh=1" : ""}`).then((r) => json<ScanResult>(r)),

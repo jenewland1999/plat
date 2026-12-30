@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { readFile, realpath, rm, stat, writeFile, mkdir } from "node:fs/promises";
+import { readdir, readFile, realpath, rm, stat, writeFile, mkdir } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -10,7 +10,9 @@ import {
   NEW_DIR,
   cleanIcon,
   cleanLayout,
+  DEFAULT_IGNORE,
   ensureMapForPath,
+  expandHome,
   getMap,
   listMaps,
   removeMap,
@@ -250,6 +252,30 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
       return send(res, 200, { path: await pickFolder() });
     }
 
+    // Checks a folder before it becomes a map, and lists its top-level folders for setup.
+    if (parts[0] === "inspect-folder" && req.method === "POST") {
+      const b = (await body(req)) as { path?: unknown };
+      if (typeof b.path !== "string" || !b.path.trim()) throw new HttpError(400, "Missing path");
+      const root = path.resolve(expandHome(b.path.trim()));
+      const st = await stat(root).catch(() => undefined);
+      if (!st?.isDirectory()) throw new HttpError(400, "That folder doesn't exist.");
+      const existing = (await listMaps()).find((m) => path.resolve(m.root) === root);
+      const ignore = new Set(DEFAULT_IGNORE);
+      const entries = await readdir(root, { withFileTypes: true }).catch(() => {
+        throw new HttpError(400, "That folder can't be read.");
+      });
+      const folders = entries
+        .filter((d) => d.isDirectory() && !ignore.has(d.name))
+        .map((d) => d.name)
+        .sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base" }));
+      return send(res, 200, {
+        root,
+        title: path.basename(root) || root,
+        existing: existing?.id ?? null,
+        folders,
+      });
+    }
+
     if (parts[0] === "maps" && parts.length === 1) {
       if (req.method === "GET") {
         const maps = await listMaps();
@@ -273,13 +299,22 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
         });
       }
       if (req.method === "POST") {
-        const b = (await body(req)) as { path?: string };
+        const b = (await body(req)) as { path?: string; title?: unknown; layout?: unknown };
         if (!b.path) throw new HttpError(400, "Missing path");
+        const layout = b.layout === undefined ? undefined : cleanLayout(b.layout);
+        if (b.layout !== undefined && !layout)
+          throw new HttpError(400, "Those map settings aren't valid.");
+        const title = typeof b.title === "string" ? b.title.trim().slice(0, 80) : undefined;
         const st = await stat(b.path.replace(/^~\//, `${process.env.HOME}/`)).catch(
           () => undefined,
         );
         if (!st?.isDirectory()) throw new HttpError(400, "That folder doesn't exist.");
+        const root = path.resolve(expandHome(b.path));
+        const existed = (await listMaps()).some((m) => path.resolve(m.root) === root);
         const m = await ensureMapForPath(b.path);
+        // Setup choices only apply to a new map, never to one that's already set up.
+        if (!existed && (layout || title))
+          await updateMap(m.id, { title: title || undefined, layout });
         return send(res, 200, { id: m.id });
       }
     }

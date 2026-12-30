@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { FolderOpenIcon, FolderPlusIcon, LoaderIcon, Trash2Icon } from "lucide-react";
+import { FolderPlusIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -187,99 +187,6 @@ export function ManageMapsDialog({
             <FolderPlusIcon /> Map a folder
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function AddMapDialog({
-  open,
-  onOpenChange,
-  onAdded,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  onAdded: (id: string) => void;
-}) {
-  const [path, setPath] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [picking, setPicking] = useState(false);
-  const submit = async (p = path) => {
-    setBusy(true);
-    setError("");
-    try {
-      const { id } = await api.addMap(p.trim());
-      onAdded(id);
-      onOpenChange(false);
-      setPath("");
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const choose = async () => {
-    setPicking(true);
-    try {
-      const { path: picked } = await api.pickFolder();
-      if (picked) {
-        setPath(picked);
-        await submit(picked);
-      }
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setPicking(false);
-    }
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <form
-          className="contents"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Map a folder</DialogTitle>
-            <DialogDescription>
-              Choose a folder on this Mac, or type its path. Only names, sizes and dates are read.
-              It scans in the background, so you can keep working.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex gap-2">
-            <Input
-              autoFocus
-              value={path}
-              onChange={(e) => setPath(e.target.value)}
-              placeholder="~/Documents"
-              aria-label="Folder path"
-              className="font-mono"
-              aria-invalid={!!error}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void choose()}
-              disabled={picking || busy}
-            >
-              {picking ? <LoaderIcon className="animate-spin" /> : <FolderOpenIcon />} Choose…
-            </Button>
-          </div>
-          {error && (
-            <p className="text-destructive text-sm" role="alert">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button type="submit" disabled={!path.trim() || busy}>
-              {busy && <LoaderIcon className="animate-spin" />} Map this folder
-            </Button>
-          </DialogFooter>
-        </form>
       </DialogContent>
     </Dialog>
   );

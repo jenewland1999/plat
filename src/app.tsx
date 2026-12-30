@@ -29,7 +29,8 @@ import {
 import { AppMark } from "@/components/brand";
 import { MapIcon } from "@/components/map-icon";
 import { MapView } from "@/components/map-view";
-import { AddMapDialog, ManageMapsDialog } from "@/components/manage-maps";
+import { AddMapDialog } from "@/components/add-map-dialog";
+import { ManageMapsDialog } from "@/components/manage-maps";
 import { ScanCard, ScanLoader } from "@/components/scan-loader";
 import { dismissFinished, load, prepare, refreshList, useMaps, warmUp } from "@/lib/maps-store";
 import { plural } from "@/lib/format";
