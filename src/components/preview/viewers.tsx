@@ -28,6 +28,7 @@ import { api, urls } from "@/lib/api";
 import { NATIVE_VIDEO, previewKind } from "@/lib/file-types";
 import { FileIcon } from "@/components/file-icon";
 import { ZipViewer } from "./zip-viewer";
+import { PanZoom } from "./pan-zoom";
 import type { DateMode, SizeMode } from "@/lib/format";
 import { extOf } from "@/lib/model";
 import { fileManager, hasQuickLook } from "@/lib/platform";
@@ -333,7 +334,7 @@ function EmailLoader({ url, name, fallback }: { url: string; name: string; fallb
   );
 }
 
-/** Renders an Excalidraw drawing to SVG on the server. Click to switch between fit and full size. */
+/** Renders an Excalidraw drawing to SVG on the server, then lets you pan and zoom around it. */
 function DrawingViewer({
   source,
   ctx,
@@ -342,7 +343,6 @@ function DrawingViewer({
   ctx: ViewerContext;
 }) {
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
-  const [full, setFull] = useState(false);
   const [asText, setAsText] = useState(false);
   if (asText) return <TextViewer source={source} kind="text" />;
   if (state === "error")
@@ -365,23 +365,13 @@ function DrawingViewer({
           <Loading label="Rendering the drawing…" />
         </div>
       )}
-      <div
-        className={`size-full overflow-auto bg-white p-4 ${full ? "" : "flex items-center justify-center"}`}
-      >
-        <img
-          src={urls.excalidraw(source.mapId, source.path)}
-          alt={`Drawing ${source.name}`}
-          title={full ? "Click to fit the window" : "Click to show at full size"}
-          className={
-            full
-              ? "max-w-none cursor-zoom-out"
-              : "max-h-full max-w-full cursor-zoom-in object-contain"
-          }
-          onClick={() => setFull((f) => !f)}
-          onLoad={() => setState("ok")}
-          onError={() => setState("error")}
-        />
-      </div>
+      <PanZoom
+        src={urls.excalidraw(source.mapId, source.path)}
+        alt={`Drawing ${source.name}`}
+        className="bg-white"
+        onLoad={() => setState("ok")}
+        onError={() => setState("error")}
+      />
     </div>
   );
 }
