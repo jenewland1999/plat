@@ -9,7 +9,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ExternalLinkIcon, LoaderIcon, LockIcon, BookOpenIcon, CodeIcon } from "lucide-react";
+import {
+  ExternalLinkIcon,
+  FileTextIcon,
+  FolderSearchIcon,
+  LoaderIcon,
+  LockIcon,
+  BookOpenIcon,
+  CodeIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -39,6 +47,8 @@ export interface ViewerContext {
   sizeMode: SizeMode;
   /** Opens the file in its default Mac app. Only for files on disk. */
   openInApp?: () => void;
+  /** Shows the file in Finder. Only for files on disk. */
+  showInFinder?: () => void;
   webUrl?: string;
 }
 
@@ -65,25 +75,38 @@ function Loading({ label = "Loading preview…" }: { label?: string }) {
   );
 }
 
+function typeName(name: string) {
+  return extOf(name) ? `.${extOf(name)} files` : "this file";
+}
+
 function Unsupported({
   source,
   ctx,
   reason,
+  detail,
+  actions,
 }: {
   source: Source;
   ctx: ViewerContext;
   reason?: string;
+  detail?: string;
+  /** Extra buttons, shown first. */
+  actions?: ReactNode;
 }) {
   return (
     <Centre>
       <FileIcon name={source.name} size="lg" />
-      <p>
-        {reason ??
-          `This browser can't preview ${extOf(source.name) ? `.${extOf(source.name)} files` : "this file"} here.`}
-      </p>
-      <div className="flex gap-2">
+      <p>{reason ?? `This browser can't preview ${typeName(source.name)} here.`}</p>
+      {detail && <p className="text-muted-foreground max-w-md text-xs">{detail}</p>}
+      <div className="flex flex-wrap justify-center gap-2">
+        {actions}
+        {ctx.showInFinder && (
+          <Button variant={actions ? "outline" : "default"} onClick={ctx.showInFinder}>
+            <FolderSearchIcon /> Show in Finder
+          </Button>
+        )}
         {ctx.openInApp && (
-          <Button onClick={ctx.openInApp}>
+          <Button variant="outline" onClick={ctx.openInApp}>
             <ExternalLinkIcon /> Open in app
           </Button>
         )}
@@ -182,7 +205,10 @@ export function FileViewer({ source, ctx }: { source: Source; ctx: ViewerContext
           source={source}
           ctx={ctx}
           renderEntry={(entry) => (
-            <FileViewer source={entry} ctx={{ ...ctx, openInApp: undefined, webUrl: undefined }} />
+            <FileViewer
+              source={entry}
+              ctx={{ ...ctx, openInApp: undefined, showInFinder: undefined, webUrl: undefined }}
+            />
           )}
         />
       ) : (
@@ -199,8 +225,80 @@ export function FileViewer({ source, ctx }: { source: Source; ctx: ViewerContext
     case "markdown":
       return <TextViewer key={url} source={source} kind={kind} />;
     default:
-      return fallback;
+      return source.from === "file" ? (
+        <UnknownViewer key={url} source={source} ctx={ctx} />
+      ) : (
+        <Unsupported
+          source={source}
+          ctx={ctx}
+          reason={`${typeName(source.name)} can't be previewed inside a zip.`}
+        />
+      );
   }
+}
+
+/**
+ * For files with no viewer of their own. Checks the file first, so types Quick Look can't
+ * render fail fast instead of waiting for it. Text can still be shown as text.
+ */
+function UnknownViewer({
+  source,
+  ctx,
+}: {
+  source: Extract<Source, { from: "file" }>;
+  ctx: ViewerContext;
+}) {
+  type Info = Awaited<ReturnType<typeof api.sniff>>;
+  const [info, setInfo] = useState<Info | "error" | null>(null);
+  const [asText, setAsText] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.sniff(source.mapId, source.path).then(
+      (d) => live && setInfo(d),
+      () => live && setInfo("error"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [source.mapId, source.path]);
+
+  if (asText) return <TextViewer source={source} kind="text" />;
+  if (!info) return <Loading label="Checking the file…" />;
+  if (info === "error") return <QuickLook source={source} ctx={ctx} />;
+  const showText = (label: string) => (
+    <Button onClick={() => setAsText(true)}>
+      <FileTextIcon /> {label}
+    </Button>
+  );
+  if (info.text)
+    return (
+      <Unsupported
+        source={source}
+        ctx={ctx}
+        reason={`There's no preview for ${typeName(source.name)}, but this one looks like text.`}
+        actions={showText("Show as text")}
+      />
+    );
+  if (info.online && info.unknownType)
+    return (
+      <Unsupported
+        source={source}
+        ctx={ctx}
+        reason={`This file type isn't supported.`}
+        detail="It's online only, so it wasn't checked for text. Trying downloads it."
+        actions={showText("Try showing it as text")}
+      />
+    );
+  if (info.unknownType)
+    return (
+      <Unsupported
+        source={source}
+        ctx={ctx}
+        reason="This file type isn't supported."
+        detail={`It isn't text, and macOS doesn't recognise ${typeName(source.name)}.`}
+      />
+    );
+  return <QuickLook source={source} ctx={ctx} />;
 }
 
 function EmailLoader({ url, name, fallback }: { url: string; name: string; fallback: ReactNode }) {
@@ -237,13 +335,47 @@ function QuickLook({
   ctx: ViewerContext;
 }) {
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+  const [slow, setSlow] = useState(false);
   const url = urls.thumb(source.mapId, source.path);
-  if (state === "error") return <Unsupported source={source} ctx={ctx} />;
+  useEffect(() => {
+    const t = window.setTimeout(() => setSlow(true), 3000);
+    return () => window.clearTimeout(t);
+  }, [url]);
+  if (state === "error")
+    return (
+      <Unsupported
+        source={source}
+        ctx={ctx}
+        reason={`Quick Look couldn't preview ${typeName(source.name)}.`}
+      />
+    );
   return (
     <div className="relative flex size-full flex-col items-center justify-center gap-2 overflow-auto p-4">
       {state === "loading" && (
         <div className="absolute inset-0">
-          <Loading label="Rendering a Quick Look preview…" />
+          {slow ? (
+            <Centre>
+              <LoaderIcon className="text-muted-foreground size-5 animate-spin" />
+              <p role="status">This is taking a while. Quick Look may not support this file.</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {ctx.showInFinder && (
+                  <Button variant="outline" onClick={ctx.showInFinder}>
+                    <FolderSearchIcon /> Show in Finder
+                  </Button>
+                )}
+                {ctx.openInApp && (
+                  <Button variant="outline" onClick={ctx.openInApp}>
+                    <ExternalLinkIcon /> Open in app
+                  </Button>
+                )}
+                <Button variant="ghost" onClick={() => setState("error")}>
+                  Stop waiting
+                </Button>
+              </div>
+            </Centre>
+          ) : (
+            <Loading label="Rendering a Quick Look preview…" />
+          )}
         </div>
       )}
       <img

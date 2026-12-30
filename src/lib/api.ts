@@ -88,6 +88,10 @@ export const api = {
     fetch(`${base(id)}/probe?path=${encodeURIComponent(path)}`).then((r) =>
       json<{ duration?: number; video?: string; audio?: string }>(r),
     ),
+  sniff: (id: string, path: string) =>
+    fetch(`${base(id)}/sniff?path=${encodeURIComponent(path)}`).then((r) =>
+      json<{ uti: string; unknownType: boolean; online: boolean; text: boolean | null }>(r),
+    ),
 };
 
 export const urls = {

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, stat, rename, rm } from "node:fs/promises";
+import { mkdir, open, stat, rename, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 
@@ -176,11 +176,69 @@ export async function quickLook(file: string, sizePx = 1600): Promise<string> {
     // Not cached yet.
   }
   await mkdir(dir, { recursive: true });
-  const r = await run("qlmanage", ["-t", "-s", String(sizePx), "-o", dir, file], 60_000);
+  const r = await run("qlmanage", ["-t", "-s", String(sizePx), "-o", dir, file], 15_000);
   try {
     await stat(out);
     return out;
   } catch {
     throw new Error(r.stderr.trim() || "Quick Look could not render this file.");
   }
+}
+
+export interface SniffInfo {
+  /** The macOS type identifier, such as "com.microsoft.word.doc". */
+  uti: string;
+  /** macOS doesn't know this type, so Quick Look can't render it. */
+  unknownType: boolean;
+  /** The file is in the cloud only. Its content wasn't read, so `text` is null. */
+  online: boolean;
+  /** The start of the file looks like text. */
+  text: boolean | null;
+}
+
+/** Text has no NUL bytes, decodes as UTF-8 and has few control characters. */
+function looksLikeText(buf: Buffer) {
+  if (!buf.length) return true;
+  if (buf.includes(0)) return false;
+  // Cut a character split at the end of the sample, so it doesn't fail the decode.
+  let end = buf.length;
+  for (let k = 1; k <= 3 && end - k >= 0; k++) {
+    const b = buf[end - k];
+    if ((b & 0xc0) === 0x80) continue;
+    if (b >= 0xc0) end -= k;
+    break;
+  }
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(buf.subarray(0, end));
+  } catch {
+    return false;
+  }
+  let control = 0;
+  for (const b of buf) if (b < 9 || (b > 13 && b < 32)) control++;
+  return control / buf.length < 0.02;
+}
+
+/**
+ * Works out how a file without its own viewer can be shown, without waiting for Quick Look.
+ * Online-only files aren't read, because reading them downloads them.
+ */
+export async function sniff(file: string): Promise<SniffInfo> {
+  const [meta, flags] = await Promise.all([
+    run("mdls", ["-raw", "-name", "kMDItemContentType", file], 5_000),
+    run("stat", ["-f", "%Sf", file], 5_000),
+  ]);
+  const uti = meta.code === 0 && meta.stdout !== "(null)" ? meta.stdout.trim() : "";
+  const online = flags.stdout.includes("dataless");
+  let text: boolean | null = null;
+  if (!online) {
+    const fh = await open(file, "r");
+    try {
+      const buf = Buffer.alloc(8192);
+      const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+      text = looksLikeText(buf.subarray(0, bytesRead));
+    } finally {
+      await fh.close();
+    }
+  }
+  return { uti, unknownType: !uti || uti.startsWith("dyn."), online, text };
 }

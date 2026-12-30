@@ -195,7 +195,13 @@ export function PreviewDialog({
           <FileViewer
             key={j}
             source={{ from: "file", mapId: config.id, path, name }}
-            ctx={{ dateMode, sizeMode, openInApp: () => onOpen(path), webUrl: web }}
+            ctx={{
+              dateMode,
+              sizeMode,
+              openInApp: () => onOpen(path),
+              showInFinder: () => onOpen(path, true),
+              webUrl: web,
+            }}
           />
         </div>
       </DialogContent>

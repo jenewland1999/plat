@@ -17,7 +17,7 @@ import {
   writeJsonAtomic,
   type MapConfig,
 } from "./config.ts";
-import { probe, quickLook, remuxToCache, transcodeStream } from "./media.ts";
+import { probe, quickLook, remuxToCache, sniff, transcodeStream } from "./media.ts";
 import { cachedScan, forgetScan, scan, scanStatus, startScan } from "./scan.ts";
 import { listZip, openZipEntry, readZipTexts } from "./zip.ts";
 import { familiesInXml, fontBytes, fontsFor } from "./fonts.ts";
@@ -445,6 +445,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse, next: ()
         res.on("close", e.close);
         return;
       }
+      case "sniff":
+        return send(res, 200, await sniff(await inside(config, q.get("path"))));
       case "thumb": {
         const png = await quickLook(
           await inside(config, q.get("path")),
