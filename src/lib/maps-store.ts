@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { api } from "./api";
+import { assignColors } from "./palettes";
 import type { MapConfig, MapListItem, ScanResult, ScanStatus } from "./types";
 
 /** A map that is ready to show. */
@@ -83,12 +84,14 @@ export function load(id: string): Promise<LoadedMap | undefined> {
       const [config, cached] = await Promise.all([api.config(id), api.cachedScan(id)]);
       if (cached) {
         put(id, { config, scan: cached });
+        void saveNewColors(id);
         if (Date.now() - cached.scannedAt > STALE_MS) void rescan(id, true);
         return state.loaded[id];
       }
       const scan = await rescan(id);
       if (!scan) return undefined;
       put(id, { config, scan });
+      void saveNewColors(id);
       return state.loaded[id];
     })().finally(() => loading.delete(id));
     loading.set(id, p);
@@ -135,7 +138,35 @@ export async function rescan(id: string, quiet = false): Promise<ScanResult | un
   if (!scan || !have) return scan;
   if (quiet && signature(scan) !== signature(have.scan)) put(id, { ...have, pending: scan });
   else put(id, { config: have.config, scan });
+  void saveNewColors(id);
   return scan;
+}
+
+/** The map's top-level folders, in the order the map shows them, without hidden ones. */
+export function topFolders(config: MapConfig, scan: ScanResult) {
+  const hidden = new Set(config.hidden ?? []);
+  const names = scan.folders.filter((f) => f[1] === 0 && !hidden.has(f[0])).map((f) => f[0]);
+  const known = Object.keys(config.areas ?? {}).filter((n) => names.includes(n));
+  return [...known, ...names.filter((n) => !known.includes(n))];
+}
+
+/**
+ * Gives a colour to each top-level folder that has none and saves it, so colours stay the same
+ * when folders are added, renamed or reordered.
+ */
+async function saveNewColors(id: string) {
+  const have = state.loaded[id];
+  if (!have) return;
+  const { config } = have;
+  const fresh = assignColors(topFolders(config, have.scan), config.areas, config.palette);
+  if (!Object.keys(fresh).length) return;
+  const areas = { ...config.areas };
+  for (const [n, color] of Object.entries(fresh)) areas[n] = { ...areas[n], color };
+  try {
+    updateConfig(await api.updateMap(id, { layout: { areas } }));
+  } catch {
+    // The colours shown are the same either way, so try again next time.
+  }
 }
 
 export function applyPending(id: string) {
@@ -160,12 +191,7 @@ export function updateConfig(config: MapConfig) {
   if (have)
     put(config.id, {
       ...have,
-      config: {
-        ...have.config,
-        title: config.title,
-        icon: config.icon,
-        descriptions: config.descriptions,
-      },
+      config,
     });
   set({
     maps: state.maps.map((m) =>

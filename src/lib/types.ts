@@ -30,7 +30,10 @@ export interface ScanStatus {
 export interface AreaConfig {
   description?: string;
   question?: string;
+  /** Legacy colour as a hue. `color` replaces it. */
   hue?: number;
+  /** The area's colour as a hex value, kept until someone changes it. */
+  color?: string;
 }
 
 export interface GroupConfig {
@@ -48,6 +51,18 @@ export interface MapConfig extends MapInfo {
   descriptions?: Record<string, string>;
   notes?: string[];
   web?: { kind: "onedrive"; base: string; exclude?: string[] };
+  /** Top-level folders left out of scans and the map. */
+  hidden?: string[];
+  /** The colour theme new areas take their colours from. */
+  palette?: string;
+}
+
+/** The parts of a map's settings that the Map settings window edits. */
+export interface MapLayout {
+  areas: Record<string, AreaConfig>;
+  groups: GroupConfig[];
+  hidden: string[];
+  palette: string;
 }
 
 /** [name, parentIndex, modifiedMs] */

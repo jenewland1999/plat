@@ -5,7 +5,10 @@ import path from "node:path";
 export interface AreaConfig {
   description?: string;
   question?: string;
+  /** Legacy colour as a hue. `color` replaces it. */
   hue?: number;
+  /** The area's colour as a hex value, kept until someone changes it. */
+  color?: string;
 }
 
 export interface GroupConfig {
@@ -47,6 +50,18 @@ export interface MapConfig {
   descriptions?: Record<string, string>;
   notes?: string[];
   web?: WebConfig;
+  /** Top-level folders left out of scans and the map. */
+  hidden?: string[];
+  /** The colour theme new areas take their colours from. */
+  palette?: string;
+}
+
+/** The parts of a map's settings that the Map settings window edits. */
+export interface MapLayout {
+  areas: Record<string, AreaConfig>;
+  groups: GroupConfig[];
+  hidden: string[];
+  palette: string;
 }
 
 export const CONFIG_DIR =
@@ -184,9 +199,22 @@ async function readRaw(id: string): Promise<Record<string, unknown>> {
  */
 export async function updateMap(
   id: string,
-  patch: { title?: string; icon?: MapIcon | null; description?: { path: string; text: string } },
+  patch: {
+    title?: string;
+    icon?: MapIcon | null;
+    description?: { path: string; text: string };
+    layout?: Partial<MapLayout>;
+  },
 ) {
   const raw = await readRaw(id);
+  const layout = patch.layout;
+  if (layout?.areas) raw.areas = layout.areas;
+  if (layout?.groups) raw.groups = layout.groups;
+  if (layout?.hidden) {
+    if (layout.hidden.length) raw.hidden = layout.hidden;
+    else delete raw.hidden;
+  }
+  if (layout?.palette) raw.palette = layout.palette;
   if (patch.title !== undefined) raw.title = patch.title;
   if (patch.icon === null) delete raw.icon;
   else if (patch.icon) raw.icon = patch.icon;
@@ -208,4 +236,68 @@ export async function removeMap(id: string) {
     path.join(MAPS_DIR, `${id}.json`),
     path.join(REMOVED_DIR, `${id}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`),
   );
+}
+
+const text = (v: unknown, max: number) =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
+const folderName = (v: unknown) =>
+  typeof v === "string" && v && !v.includes("/") && v !== "." && v !== ".." ? v : undefined;
+
+/** Checks a layout sent by the app. Returns undefined when any part isn't valid. */
+export function cleanLayout(input: unknown): Partial<MapLayout> | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const b = input as Record<string, unknown>;
+  const out: Partial<MapLayout> = {};
+  if (b.areas !== undefined) {
+    if (!b.areas || typeof b.areas !== "object") return undefined;
+    const areas: Record<string, AreaConfig> = {};
+    for (const [name, v] of Object.entries(b.areas as Record<string, unknown>)) {
+      if (!folderName(name) || !v || typeof v !== "object") return undefined;
+      const a = v as Record<string, unknown>;
+      const color =
+        typeof a.color === "string" && /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : undefined;
+      const area: AreaConfig = {};
+      const description = text(a.description, 2000);
+      const question = text(a.question, 200);
+      if (description) area.description = description;
+      if (question) area.question = question;
+      if (color) area.color = color;
+      else if (typeof a.hue === "number" && a.hue >= 0 && a.hue < 360) area.hue = a.hue;
+      areas[name] = area;
+    }
+    out.areas = areas;
+  }
+  if (b.groups !== undefined) {
+    if (!Array.isArray(b.groups)) return undefined;
+    const groups: GroupConfig[] = [];
+    for (const v of b.groups) {
+      const g = v as Record<string, unknown>;
+      const name = text(g?.name, 80);
+      if (!name || !Array.isArray(g.folders)) return undefined;
+      const folders = g.folders.map(folderName);
+      if (folders.some((f) => !f)) return undefined;
+      const group: GroupConfig = { name, folders: folders as string[] };
+      const description = text(g.description, 2000);
+      const memberDescription = text(g.memberDescription, 500);
+      const badge = text(g.badge, 40);
+      if (description) group.description = description;
+      if (memberDescription) group.memberDescription = memberDescription;
+      if (g.style === "faded" || g.style === "normal") group.style = g.style;
+      if (badge) group.badge = badge;
+      groups.push(group);
+    }
+    out.groups = groups;
+  }
+  if (b.hidden !== undefined) {
+    if (!Array.isArray(b.hidden)) return undefined;
+    const hidden = b.hidden.map(folderName);
+    if (hidden.some((f) => !f)) return undefined;
+    out.hidden = hidden as string[];
+  }
+  if (b.palette !== undefined) {
+    const p = text(b.palette, 40);
+    if (!p || !/^[a-z0-9-]+$/.test(p)) return undefined;
+    out.palette = p;
+  }
+  return out;
 }

@@ -11,6 +11,7 @@ import {
   SettingsIcon,
   SparklesIcon,
   XIcon,
+  SlidersHorizontalIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +32,7 @@ import { Search } from "@/components/search";
 import { FlagDialog, type FlagRequest } from "@/components/flag-dialog";
 import { HelpDialog } from "@/components/help-dialog";
 import { SettingsDialog } from "@/components/settings-dialog";
+import { MapSettingsDialog } from "@/components/map-settings-dialog";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { PreviewDialog, type PreviewState } from "@/components/preview/preview-dialog";
 import { DateText } from "@/components/bits";
@@ -116,6 +118,8 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [help, setHelp] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [mapSettingsOpen, setMapSettingsOpen] = useState(false);
+  const topNames = useMemo(() => scan.folders.filter((f) => f[1] === 0).map((f) => f[0]), [scan]);
   const zoomLevel = useRef(1);
   const zoomListeners = useRef(new Set<(k: number) => void>());
   const subscribeZoom = useCallback((l: (k: number) => void) => {
@@ -437,6 +441,9 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
                   <Keys keys="shift+r" />
                 </DropdownMenuShortcut>
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setMapSettingsOpen(true)}>
+                <SlidersHorizontalIcon /> Map settings…
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
                 All maps
@@ -658,6 +665,13 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
       />
       <HelpDialog open={help} onOpenChange={setHelp} />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <MapSettingsDialog
+        open={mapSettingsOpen}
+        onOpenChange={setMapSettingsOpen}
+        config={config}
+        folders={topNames}
+        onHiddenChanged={() => void rescan()}
+      />
     </div>
   );
 });

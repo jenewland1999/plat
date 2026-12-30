@@ -2,6 +2,7 @@ import type {
   Flags,
   MapConfig,
   MapIcon,
+  MapLayout,
   MapListItem,
   NewItems,
   ScanResult,
@@ -26,6 +27,7 @@ export const api = {
       title?: string;
       icon?: MapIcon | null;
       description?: { path: string; text: string };
+      layout?: Partial<MapLayout>;
     },
   ) =>
     fetch(base(id), {

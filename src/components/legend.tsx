@@ -51,7 +51,7 @@ export function Legend({ model: m, config, open, onOpenChange, onReveal }: Props
                 <li key={c} className="grid grid-cols-[auto_1fr] gap-x-2">
                   <span
                     className="mt-1.5 size-2.5 rounded-full"
-                    style={{ background: `hsl(${m.hue[c]} 65% 50%)` }}
+                    style={{ background: m.color[c] }}
                     aria-hidden
                   />
                   <div>

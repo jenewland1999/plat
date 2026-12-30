@@ -543,8 +543,7 @@ const Node = memo(function Node({
   const hasKids = m.kids[i].length > 0;
   const group = !!m.isGroup[i];
   const faded = !!m.faded[i];
-  const hue = m.hue[i];
-  const accent = hue < 0 ? "var(--muted-foreground)" : `hsl(${hue} 65% 50%)`;
+  const accent = m.color[i] || "var(--muted-foreground)";
   const files = m.totFiles[i];
   const meta = group
     ? `${m.groupBadge[i] ? m.groupBadge[i] + " · " : ""}${plural(files, "file")}`

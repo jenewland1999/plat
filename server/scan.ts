@@ -96,6 +96,7 @@ export async function scan(config: MapConfig, refresh = false): Promise<ScanResu
 
 async function walk(config: MapConfig, status: ScanStatus): Promise<ScanResult> {
   const ignore = new Set([...DEFAULT_IGNORE, ...(config.ignore ?? [])]);
+  const hidden = new Set(config.hidden ?? []);
   const folders: FolderRow[] = [["", -1, 0]];
   const files: FileRow[] = [];
   let skipped = 0;
@@ -120,6 +121,7 @@ async function walk(config: MapConfig, status: ScanStatus): Promise<ScanResult> 
       entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
       for (const d of entries) {
         if (ignore.has(d.name) || d.isSymbolicLink()) continue;
+        if (index === 0 && hidden.has(d.name)) continue;
         const full = path.join(dir, d.name);
         let st;
         try {

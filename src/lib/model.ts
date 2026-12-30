@@ -1,3 +1,4 @@
+import { legacyColor, savedColor } from "./palettes";
 import type { MapConfig, ScanResult } from "./types";
 
 export interface Model {
@@ -14,7 +15,8 @@ export interface Model {
   faded: Uint8Array;
   /** Index of the top-level area each node belongs to (itself for areas). */
   area: Int32Array;
-  hue: Float64Array;
+  /** Each folder's area colour, or an empty string for the root and groups. */
+  color: string[];
   groupBadge: string[];
   /** Files directly in each folder. */
   fileIdx: number[][];
@@ -32,14 +34,6 @@ export interface Model {
   pathIdx: Map<string, number>;
   fileByKey: Map<string, number>;
   N: number;
-}
-
-const PALETTE = [215, 265, 190, 330, 150, 35, 95, 15, 300, 240, 170, 55];
-
-function hashHue(s: string) {
-  let h = 0;
-  for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0;
-  return PALETTE[Math.abs(h) % PALETTE.length];
 }
 
 export function fileKey(m: Model, j: number) {
@@ -68,7 +62,11 @@ export function buildModel(config: MapConfig, scan: ScanResult): Model {
   }
 
   // Root children: configured areas first, then other top-level folders, then groups.
-  const topByName = new Map(sKids[0].map((i) => [sf[i][0], i] as const));
+  // Hidden folders are skipped by new scans, but an older scan may still include them.
+  const hidden = new Set(config.hidden ?? []);
+  const topByName = new Map(
+    sKids[0].filter((i) => !hidden.has(sf[i][0])).map((i) => [sf[i][0], i] as const),
+  );
   const grouped = new Set((config.groups ?? []).flatMap((g) => g.folders));
   const areaNames = Object.keys(config.areas ?? {});
   type Item = { scan?: number; group?: number };
@@ -77,7 +75,7 @@ export function buildModel(config: MapConfig, scan: ScanResult): Model {
     const s = topByName.get(a);
     if (s !== undefined && !grouped.has(a)) rootItems.push({ scan: s });
   }
-  for (const s of sKids[0]) {
+  for (const s of topByName.values()) {
     const n = sf[s][0];
     if (!grouped.has(n) && !areaNames.includes(n)) rootItems.push({ scan: s });
   }
@@ -157,14 +155,13 @@ export function buildModel(config: MapConfig, scan: ScanResult): Model {
   for (let i = 1; i < N; i++) kids[parent[i]].push(i);
 
   const area = new Int32Array(N);
-  const hue = new Float64Array(N);
+  const color: string[] = new Array(N).fill("");
   for (let i = 1; i < N; i++) {
     const p = parent[i];
     area[i] = p === 0 || isGroup[p] ? i : area[p];
     const an = name[area[i]];
-    hue[i] = isGroup[i] ? -1 : (config.areas?.[an]?.hue ?? hashHue(an));
+    if (!isGroup[i]) color[i] = savedColor(config.areas?.[an]) ?? legacyColor(an);
   }
-  hue[0] = -1;
 
   const F = scan.files;
   const fName = F.map((f) => f[0]);
@@ -205,7 +202,7 @@ export function buildModel(config: MapConfig, scan: ScanResult): Model {
     isGroup: Uint8Array.from(isGroup),
     faded: Uint8Array.from(faded),
     area,
-    hue,
+    color,
     groupBadge,
     fileIdx,
     totFiles,
