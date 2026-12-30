@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 import type { DateMode, SizeMode } from "./format";
 
 export type Theme = "system" | "light" | "dark";
+/** Where the zoom controls float: a corner or the middle of a side, as a compass point. */
+export type ZoomBarPosition = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
 
 export interface Settings {
   theme: Theme;
@@ -15,7 +17,19 @@ export interface Settings {
   filesOpen: boolean;
   /** The side panel's width in pixels. */
   panelWidth: number;
+  zoomBarPosition: ZoomBarPosition;
 }
+
+export const ZOOM_BAR_POSITIONS: { value: ZoomBarPosition; label: string }[] = [
+  { value: "nw", label: "Top left" },
+  { value: "n", label: "Top" },
+  { value: "ne", label: "Top right" },
+  { value: "e", label: "Right" },
+  { value: "se", label: "Bottom right" },
+  { value: "s", label: "Bottom" },
+  { value: "sw", label: "Bottom left" },
+  { value: "w", label: "Left" },
+];
 
 const KEY = "folder-map:settings";
 const defaults: Settings = {
@@ -27,6 +41,7 @@ const defaults: Settings = {
   subfoldersOpen: true,
   filesOpen: true,
   panelWidth: 440,
+  zoomBarPosition: "w",
 };
 
 let state: Settings = (() => {

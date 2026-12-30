@@ -9,11 +9,9 @@ import {
   MapIcon,
   MoonIcon,
   RefreshCwIcon,
-  Settings2Icon,
+  EllipsisVerticalIcon,
+  SettingsIcon,
   SunIcon,
-  ZoomInIcon,
-  ZoomOutIcon,
-  ScanIcon,
   SparklesIcon,
   XIcon,
 } from "lucide-react";
@@ -28,6 +26,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton, Keys } from "@/components/keys";
@@ -45,7 +46,15 @@ import { useNewItems } from "@/lib/new-items";
 import { plural } from "@/lib/format";
 import { isTyping, overlayOpen } from "@/lib/hotkeys";
 import { ancestors, buildModel, folderKey, type Model } from "@/lib/model";
-import { cycleTheme, setSettings, useSettings, type Theme } from "@/lib/settings";
+import {
+  cycleTheme,
+  setSettings,
+  useSettings,
+  ZOOM_BAR_POSITIONS,
+  type Theme,
+  type ZoomBarPosition,
+} from "@/lib/settings";
+import { ZoomBar } from "@/components/zoom-bar";
 import type { MapConfig, ScanResult } from "@/lib/types";
 import { fromKeys, loadView, openKeys, saveView } from "@/lib/view-state";
 import { applyPending, rescan as rescanMap } from "@/lib/maps-store";
@@ -363,19 +372,10 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
           />
         </div>
         <div className="flex items-center gap-0.5">
-          <IconButton label="Zoom out" keys="-" onClick={() => canvas.current?.zoomBy(0.8)}>
-            <ZoomOutIcon />
-          </IconButton>
-          <IconButton label="Zoom in" keys="plus" onClick={() => canvas.current?.zoomBy(1.25)}>
-            <ZoomInIcon />
-          </IconButton>
-          <IconButton label="Fit to screen" keys="0" onClick={() => canvas.current?.fit()}>
-            <ScanIcon />
-          </IconButton>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton label="View options">
-                <Settings2Icon />
+              <IconButton label="Map actions">
+                <EllipsisVerticalIcon />
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
@@ -413,30 +413,6 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
                   <Keys keys="l" />
                 </DropdownMenuShortcut>
               </DropdownMenuCheckboxItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="flex items-center justify-between">
-                Dates <Keys keys="d" />
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={settings.dateMode}
-                onValueChange={(v) => setSettings({ dateMode: v as "relative" | "absolute" })}
-              >
-                <DropdownMenuRadioItem value="relative">
-                  Relative, such as “3 days ago”
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="absolute">Exact date and time</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="flex items-center justify-between">
-                Sizes <Keys keys="s" />
-              </DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={settings.sizeMode}
-                onValueChange={(v) => setSettings({ sizeMode: v as "short" | "exact" })}
-              >
-                <DropdownMenuRadioItem value="short">Short, such as “2.4 MB”</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="exact">Exact bytes</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
           {(nNew > 0 || panel?.kind === "new") && (
@@ -480,17 +456,14 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
           </IconButton>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton label="Theme" keys="t">
-                {settings.theme === "light" ? (
-                  <SunIcon />
-                ) : settings.theme === "dark" ? (
-                  <MoonIcon />
-                ) : (
-                  <LaptopIcon />
-                )}
+              <IconButton label="Settings">
+                <SettingsIcon />
               </IconButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuLabel className="flex items-center justify-between">
+                Theme <Keys keys="t" />
+              </DropdownMenuLabel>
               <DropdownMenuRadioGroup
                 value={settings.theme}
                 onValueChange={(v) => setSettings({ theme: v as Theme })}
@@ -505,6 +478,51 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
                   <MoonIcon /> Dark
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="flex items-center justify-between">
+                Dates <Keys keys="d" />
+              </DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={settings.dateMode}
+                onValueChange={(v) => setSettings({ dateMode: v as "relative" | "absolute" })}
+              >
+                <DropdownMenuRadioItem value="relative">
+                  Relative, such as “3 days ago”
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="absolute">Exact date and time</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="flex items-center justify-between">
+                Sizes <Keys keys="s" />
+              </DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={settings.sizeMode}
+                onValueChange={(v) => setSettings({ sizeMode: v as "short" | "exact" })}
+              >
+                <DropdownMenuRadioItem value="short">Short, such as “2.4 MB”</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="exact">Exact bytes</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  Zoom controls
+                  <span className="text-muted-foreground ml-auto text-xs">
+                    {ZOOM_BAR_POSITIONS.find((p) => p.value === settings.zoomBarPosition)?.label}
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup
+                    value={settings.zoomBarPosition}
+                    onValueChange={(v) => setSettings({ zoomBarPosition: v as ZoomBarPosition })}
+                  >
+                    {ZOOM_BAR_POSITIONS.map((p) => (
+                      <DropdownMenuRadioItem key={p.value} value={p.value}>
+                        {p.label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             </DropdownMenuContent>
           </DropdownMenu>
           <IconButton label="Keyboard shortcuts" keys="?" onClick={() => setHelp(true)}>
@@ -538,6 +556,15 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
           open={settings.legendOpen}
           onOpenChange={(o) => setSettings({ legendOpen: o })}
           onReveal={reveal}
+        />
+        <ZoomBar
+          position={settings.zoomBarPosition}
+          insetLeft={insetLeft}
+          insetRight={insetRight}
+          selecting={selection.size > 0}
+          onZoomIn={() => canvas.current?.zoomBy(1.25)}
+          onZoomOut={() => canvas.current?.zoomBy(0.8)}
+          onFit={() => canvas.current?.fit()}
         />
         <footer className="text-muted-foreground bg-background/80 pointer-events-none absolute bottom-2 left-3 z-0 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs backdrop-blur-sm">
           <MapIcon className="size-3" />
