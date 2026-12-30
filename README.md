@@ -139,7 +139,7 @@ pnpm install
 | `pnpm binary`                            | Builds the single executable for this computer into `release/` |
 | `pnpm check`                             | Formats, lints and type-checks the code                        |
 
-`pnpm binary --target bun-windows-x64` builds for another system. The targets are `bun-darwin-arm64`, `bun-darwin-x64`, `bun-linux-x64`, `bun-linux-arm64` and `bun-windows-x64`.
+`pnpm binary --target bun-windows-x64` builds for another system. The targets are `bun-darwin-arm64`, `bun-darwin-x64`, `bun-linux-x64`, `bun-linux-arm64` and `bun-windows-x64`. Add `--aot` to compile the code to machine code. This makes the executable about 5 MB smaller, but it only builds for the computer you run it on.
 
 ## Credits
 
