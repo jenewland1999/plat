@@ -13,6 +13,8 @@ export interface Settings {
   /** Whether the side panel shows its Subfolders and Files sections, or only their headings. */
   subfoldersOpen: boolean;
   filesOpen: boolean;
+  /** The side panel's width in pixels. */
+  panelWidth: number;
 }
 
 const KEY = "folder-map:settings";
@@ -24,6 +26,7 @@ const defaults: Settings = {
   markdownMode: "rendered",
   subfoldersOpen: true,
   filesOpen: true,
+  panelWidth: 440,
 };
 
 let state: Settings = (() => {

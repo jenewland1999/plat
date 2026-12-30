@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatAbsolute, formatDate, formatSize, type DateMode, type SizeMode } from "@/lib/format";
 import type { Flag, NewItem } from "@/lib/types";
@@ -159,5 +159,28 @@ export function SectionHeading({
         <span>{children}</span>
       </button>
     </h3>
+  );
+}
+
+/** Shows the full name in a tooltip, but only when `truncate` cuts it off. */
+export function NameTip({ name, children }: { name: string; children: ReactNode }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip
+      delayDuration={300}
+      open={open}
+      onOpenChange={(o) => {
+        const el = ref.current;
+        setOpen(o && !!el && el.scrollWidth > el.clientWidth);
+      }}
+    >
+      <TooltipTrigger asChild ref={ref}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start" className="max-w-sm break-all">
+        {name}
+      </TooltipContent>
+    </Tooltip>
   );
 }

@@ -4,7 +4,6 @@ import {
   CloudIcon,
   EllipsisIcon,
   ExternalLinkIcon,
-  EyeIcon,
   FlagIcon,
   FolderSearchIcon,
   GlobeIcon,
@@ -24,7 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { IconButton } from "@/components/keys";
-import { DateText, FlagHover, NewChip, SectionHeading, SizeText } from "@/components/bits";
+import { DateText, FlagHover, NameTip, NewChip, SectionHeading, SizeText } from "@/components/bits";
 import { FileIcon } from "@/components/file-icon";
 import { webUrl } from "@/lib/api";
 import type { DateMode, SizeMode } from "@/lib/format";
@@ -207,13 +206,15 @@ export function FileList({
                 <FileIcon name={m.fName[j]} />
                 <div className="min-w-0">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onPreview(j, list)}
-                      className="block min-w-0 truncate text-left text-sm hover:underline focus-visible:underline focus-visible:outline-none"
-                    >
-                      {m.fName[j]}
-                    </button>
+                    <NameTip name={m.fName[j]}>
+                      <button
+                        type="button"
+                        onClick={() => onPreview(j, list)}
+                        className="block min-w-0 truncate text-left text-sm hover:underline focus-visible:underline focus-visible:outline-none"
+                      >
+                        {m.fName[j]}
+                      </button>
+                    </NameTip>
                     {fresh && <NewChip item={fresh} name={m.fName[j]} onSeen={() => onSeen(key)} />}
                   </div>
                   <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
@@ -230,14 +231,33 @@ export function FileList({
                   </div>
                 </div>
                 <div className="flex items-center">
-                  <IconButton
-                    label="Preview"
-                    side="top"
-                    onClick={() => onPreview(j, list)}
-                    className="opacity-60 group-hover/row:opacity-100 focus-visible:opacity-100"
-                  >
-                    <EyeIcon />
-                  </IconButton>
+                  {flag ? (
+                    <FlagHover flag={flag}>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Edit flag on ${m.fName[j]}`}
+                        onClick={() => onFlag(key)}
+                        className="relative text-amber-600 dark:text-amber-400"
+                      >
+                        <FlagIcon className="fill-current" />
+                        {flag.tags.length > 1 && (
+                          <span className="absolute -top-0.5 -right-0.5 rounded-full bg-amber-500 px-1 text-[9px] leading-3.5 font-bold text-white">
+                            {flag.tags.length}
+                          </span>
+                        )}
+                      </Button>
+                    </FlagHover>
+                  ) : (
+                    <IconButton
+                      label="Flag this file"
+                      side="top"
+                      onClick={() => onFlag(key)}
+                      className="opacity-60 group-hover/row:opacity-100 focus-visible:opacity-100"
+                    >
+                      <FlagIcon />
+                    </IconButton>
+                  )}
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <IconButton
@@ -273,33 +293,6 @@ export function FileList({
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                  {flag ? (
-                    <FlagHover flag={flag}>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Edit flag on ${m.fName[j]}`}
-                        onClick={() => onFlag(key)}
-                        className="relative text-amber-600 dark:text-amber-400"
-                      >
-                        <FlagIcon className="fill-current" />
-                        {flag.tags.length > 1 && (
-                          <span className="absolute -top-0.5 -right-0.5 rounded-full bg-amber-500 px-1 text-[9px] leading-3.5 font-bold text-white">
-                            {flag.tags.length}
-                          </span>
-                        )}
-                      </Button>
-                    </FlagHover>
-                  ) : (
-                    <IconButton
-                      label="Flag this file"
-                      side="top"
-                      onClick={() => onFlag(key)}
-                      className="opacity-60 group-hover/row:opacity-100 focus-visible:opacity-100"
-                    >
-                      <FlagIcon />
-                    </IconButton>
-                  )}
                 </div>
               </div>
             );

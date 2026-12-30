@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton, Keys } from "@/components/keys";
 import { MapCanvas, type MapCanvasHandle } from "@/components/map-canvas";
-import { DetailsPanel, PANEL_WIDTH, type PanelState } from "@/components/details-panel";
+import { DetailsPanel, type PanelState } from "@/components/details-panel";
 import { Legend, LEGEND_WIDTH } from "@/components/legend";
 import { Search } from "@/components/search";
 import { FlagDialog, type FlagRequest } from "@/components/flag-dialog";
@@ -345,7 +345,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
   }, []);
 
   const insetLeft = settings.legendOpen ? LEGEND_WIDTH + 24 : 0;
-  const insetRight = panel ? PANEL_WIDTH : 0;
+  const insetRight = panel ? Math.min(settings.panelWidth, window.innerWidth) : 0;
   const totalFolders = m.N - 1 - m.isGroup.reduce((a, b) => a + b, 0);
   const online = m.fOnline.reduce((a, b) => a + b, 0);
 
@@ -562,7 +562,7 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
             role="region"
             aria-label="Selection"
             className="bg-popover absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-xl border py-1.5 pr-1.5 pl-3 shadow-lg"
-            style={{ marginLeft: panel ? -PANEL_WIDTH / 2 : 0 }}
+            style={{ marginLeft: panel ? -insetRight / 2 : 0 }}
           >
             <span className="text-sm font-medium tabular-nums" aria-live="polite">
               {selection.size} selected
