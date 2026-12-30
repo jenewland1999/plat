@@ -103,6 +103,9 @@ interface Props {
   hasUpdate: boolean;
 }
 
+/** Room the zoom bar takes down the side of the map, including the gaps either side of it. */
+const ZOOM_BAR_ROOM = 74;
+
 /** Space between the selection bar and the edge of the map or the status line. */
 const BAR_GAP = 16;
 
@@ -395,6 +398,11 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
   const insetLeft = settings.legendOpen ? LEGEND_WIDTH + 24 : 0;
   // The side panel sits beside the map, not over it, so nothing on the right needs room.
   const insetRight = 0;
+  // The map also keeps clear of the zoom bar when it sits down the left or right edge.
+  const zoomSide = settings.zoomBarPosition;
+  const vertical = zoomSide !== "n" && zoomSide !== "s";
+  const mapInsetLeft = insetLeft + (vertical && zoomSide.includes("w") ? ZOOM_BAR_ROOM : 0);
+  const mapInsetRight = insetRight + (vertical && zoomSide.includes("e") ? ZOOM_BAR_ROOM : 0);
   const sideWidth = useRef(settings.panelWidth);
   const totalFolders = m.N - 1 - m.isGroup.reduce((a, b) => a + b, 0);
   const online = m.fOnline.reduce((a, b) => a + b, 0);
@@ -528,8 +536,8 @@ export const MapView = memo(function MapView({ config, scan, brand, isActive, ha
                 newCount={newCount}
                 selfNew={selfNew}
                 sizeMode={settings.sizeMode}
-                insetLeft={insetLeft}
-                insetRight={insetRight}
+                insetLeft={mapInsetLeft}
+                insetRight={mapInsetRight}
                 onActivate={activate}
                 focus={focus}
                 initialView={saved?.view}
