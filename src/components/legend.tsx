@@ -20,7 +20,7 @@ export function Legend({ model: m, config, open, onOpenChange, onReveal }: Props
   return (
     <div
       className={cn(
-        "bg-background/95 supports-backdrop-filter:bg-background/85 absolute top-3 left-3 z-10 flex max-h-[calc(100%-1.5rem)] flex-col rounded-xl border shadow-sm backdrop-blur-md",
+        "bg-background/95 supports-backdrop-filter:bg-background/85 absolute top-3 left-3 z-10 flex max-h-[calc(100%-3.25rem)] flex-col rounded-xl border shadow-sm backdrop-blur-md",
         open ? "w-[330px]" : "w-auto",
       )}
     >
